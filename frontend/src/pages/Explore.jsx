@@ -6,6 +6,7 @@ import { feedApi } from '../lib/api'
 import HoverVideoPreview from '../components/HoverVideoPreview'
 import { VideoSlide } from '../components/feed/FeedPost'
 import { useT } from '../i18n'
+import VideoDurationBadge from '../components/VideoDurationBadge'
 
 // ── Endless batch loader — each call appends a fresh algorithmic batch ─────────
 function useEndlessExplore(seedImage, batch) {
@@ -69,11 +70,7 @@ function GridCell({ item, i, onOpen }) {
              onError={e => { e.target.style.opacity = 0 }} />
         {item.is_video && <HoverVideoPreview imageId={item.id} hovered={hovered} />}
       </div>
-      {item.is_video && !hovered && (
-        <div className="absolute top-2 right-2" style={{ filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.7))' }}>
-          <Play size={16} color="#fff" fill="#fff" />
-        </div>
-      )}
+      {item.is_video && !hovered && <VideoDurationBadge seconds={item.duration} className="top-2 right-2" />}
     </motion.button>
   )
 }

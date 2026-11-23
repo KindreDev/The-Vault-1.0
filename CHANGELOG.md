@@ -14,22 +14,37 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 
 ## [Unreleased]
 
+### Added
+- Funscript heatmaps in the EroScripts style (colour = speed, height = stroke range) in the Funscripts library, the standalone player and the video player. In the video player you can click the heatmap to seek and hover it to see time and speed.
+- Videos can have several scripts (Main, soft, Master…). Switch between them from the player or the viewer sidebar, or pick any script from your library.
+- Funscripts library: video thumbnail, creator and gallery on every row; the script's own title, creator, tags and links; notes; "Needs a video" (link a script to a video with name suggestions) and "Duplicates" tabs; Date added, Stroke depth, Coverage and more sorts; playlists that keep their own order, with rename, drag to reorder, and Play all.
+- Standalone player: queues play through, controls for speed, stroke range, intensity, A-B loop and axes, a live stroke preview, and preview playback when no device is connected.
+
 ### Changed
-- Mobile app remembers where you were: each tab returns to the page you last had open in it, pages keep their scroll position when you go back or switch tabs, and reopening the app lands where you left off.
-- Mobile gallery sort and filters, creator type, and card type/rarity filters are remembered (searches last until the app closes). Random gallery order holds still while you browse; re-tap Random to reshuffle.
-- Mobile Feed keeps its posts and position when you open a photo or switch tabs; tap the Feed tab at the top to reshuffle. Home's Discover picks stay put until you tap the shuffle icon.
-- Closing a mobile photo viewer scrolls the gallery or playlist to the photo you were on.
-- Tapping the mobile tab you're in returns to its root; tapping again scrolls to the top.
+- Video thumbnails show their length instead of a play icon.
+- Intensity, Focus and Range labels now actually spread scripts out, and the video player shows the same action and speed numbers as the library.
+- The sync offset is saved per video in the Vault (up to ±10 s) instead of in the browser.
+- Analyze repository now also links repository scripts to videos with the same name, and skips files that haven't changed.
 
 ### Fixed
-- Android back button now closes open sheets, pickers, the card viewer, stories, the chat and select mode before leaving the page, and steps back out of Explore's stream and search. From any tab with no history it goes Home instead of doing nothing.
+- Moving, merging or rescanning videos no longer pulls scripts out of the script repository, drops repository links, or leaves multi-axis and variant files behind.
+- Favorites, ratings, tags and playlist entries now follow a script when its file moves.
+- Scripts longer than about 2 h 45 min no longer stop after a few seconds in the standalone player.
+- Unlinking a script now removes the funscripted tag.
+- In the desktop app, a T-Code device (SR1) no longer stutters while you browse, tag or otherwise keep the Vault busy: its output now runs in its own process.
+
+## [2.0.8] - 2026-11-12
+
+### Fixed
+- Closing the AI Tagging Settings window in Tag Manager after changing a tag left an invisible layer over the app, so no button worked until a restart.
+- Opening a booster pack often failed with "Card ### face preparation failed". A card that can't be prepared is now swapped for another card of the same rarity, and packs that can't be opened are hidden from the shop.
 
 ## [2.0.7] - 2026-11-12
 
 ### Added
-- Traits on card faces: photo, cosplay, gallery and collab cards print three traits from their photo. Tags you starred show in gold, your type in pink, and traits rare in your library in foil.
+- Traits on card faces: photo, cosplay, gallery and collab cards print three traits from their photo. Your favorite tags show in gold, your type in pink, and traits rare in your library in foil. A Hide tags button under the card in the card window hides them on every card (it remembers your choice).
 - Starred tags and your type now raise a new card's rarity: a starred tag means at least Rare, two starred tags mean Super Rare, and three or more of your type's tags mean at least Rare.
-- Collections tab: trait collections for your starred tags and your type (own 5, 15, 40 and 100 cards with that trait across every release, for Credits and XP), and Spice ladders (own one of a creator's cards at every Spice level she has).
+- Collections tab: trait collections for your favorite tags and your type (own 5, 15, 40 and 100 cards with that trait across every release, for Credits and XP), and Spice ladders (own one of a creator's cards at every Spice level she has).
 - Card back: flip a card in the card window to see its story with you: when it landed in your vault, first and last seen, how many days you came back, first finish and your biggest day, plus its traits.
 - Play a binder as a session: its cards become a playlist of their files (a gallery card brings its best shots, a creator card her top files), ordered Safe to Hardcore, and a connected device follows each file's Spice.
 - Weekly card bounties join the weekly quests: pull cards with a trait you love, a Spice level, a favourite creator's cards, a Super Rare, or a trait under 1% of your library.
@@ -48,7 +63,6 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - Content ratings now have four levels: safe, suggestive, explicit and hardcore. Each file gets exactly one, worked out from its tags: latex and sexy poses count as suggestive, exposed nipples or genitals as explicit, and sex acts as hardcore.
 - Mobile app: tapping a creator in Hall of Fame opens her stats (rank, points, crowns, cum, edges, time, sessions, her most-used photo and top gallery) with a button to her profile.
 - Mobile curating has a Focus button that searches any creator, and focusing on someone not in the current file jumps straight to one of hers.
-- Mobile app remembers where you were: each tab reopens the page you last had open in it, scroll positions and filters are kept when you come back, the app reopens where you left off, and Android's back button closes sheets and viewers before leaving the page.
 - The Android app checks the download server for new app builds, so app-only updates show the update banner too, not just new desktop releases.
 
 ### Changed
@@ -61,6 +75,11 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - The AI tagger now recognises more explicit details (anus, pubic hair, pussy peek, clothing pulled aside and more) and poses such as on all fours, which it previously never tagged.
 - Mobile creator profiles start a little below the status bar instead of underneath it.
 - The first video after starting the app opens faster: the installer now includes VLC's plugin cache, so VLC no longer scans all its plugins on the first video.
+- Mobile app remembers where you were: each tab returns to the page you last had open in it, pages keep their scroll position when you go back or switch tabs, and reopening the app lands where you left off.
+- Mobile gallery sort and filters, creator type, and card type/rarity filters are remembered (searches last until the app closes). Random gallery order holds still while you browse; re-tap Random to reshuffle.
+- Mobile Feed keeps its posts and position when you open a photo or switch tabs; tap the Feed tab at the top to reshuffle. Home's Discover picks stay put until you tap the shuffle icon.
+- Closing a mobile photo viewer scrolls the gallery or playlist to the photo you were on.
+- Tapping the mobile tab you're in returns to its root; tapping again scrolls to the top.
 
 ### Fixed
 - The GPU download for AI tagging failed on Windows with "No Windows wheel found" whenever NVIDIA's newest package had no Windows build. It now uses the newest version that has one.
@@ -75,6 +94,7 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - WD14 tagging saw photos with red and blue swapped, which hurt hair, eye and clothing colour tags. Files tagged from now on get noticeably better colour tags.
 - Mobile card viewer: the card grid no longer scrolls underneath an open card, so dragging tilts the card instead.
 - The version at the bottom of mobile Profile and Settings showed the PC's version. It now shows the app's own version and build, plus the PC's.
+- Android back button now closes open sheets, pickers, the card viewer, stories, the chat and select mode before leaving the page, and steps back out of Explore's stream and search. From any tab with no history it goes Home instead of doing nothing.
 
 ### Removed
 - AI tagging no longer guesses characters. Its guesses were wrong on most real photos (22,000 files were tagged Widowmaker), so all AI character tags were removed. Characters you link yourself are unaffected.

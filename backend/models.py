@@ -319,6 +319,8 @@ class Image(Base):
     is_video      = Column(Boolean, default=False)
     duration      = Column(Float, nullable=True)       # seconds
     funscript_path = Column(String, nullable=True)
+    # Per-video device sync offset for its script (ms, + = device earlier).
+    funscript_offset_ms = Column(Integer, nullable=True)
     preview_path  = Column(String, nullable=True)      # animated preview
 
     rating        = Column(Float, default=0.0)
@@ -464,7 +466,10 @@ class Funscript(Base):
     id                 = Column(Integer, primary_key=True, index=True)
     path               = Column(String, nullable=False, unique=True, index=True)
     name               = Column(String, nullable=False)
-    title              = Column(String, nullable=True)
+    title              = Column(String, nullable=True)      # from the script's metadata block
+    creator            = Column(String, nullable=True)      # metadata creator (script author)
+    description        = Column(Text, nullable=True)
+    meta_json          = Column(Text, default="{}")         # remaining metadata (tags, urls, performers…)
     source_image_id    = Column(Integer, ForeignKey("images.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Persisted analysis/cache fields.  Values are deliberately nullable so a
@@ -476,6 +481,7 @@ class Funscript(Base):
     p95_speed          = Column(Float, default=0.0)
     max_speed          = Column(Float, default=0.0)
     avg_movement_distance = Column(Float, default=0.0)
+    stroke_depth       = Column(Float, default=0.0)         # mean peak-to-peak stroke length
     movement_range     = Column(Float, default=0.0)
     avg_position       = Column(Float, default=0.0)
     active_ratio       = Column(Float, default=0.0)
@@ -486,6 +492,7 @@ class Funscript(Base):
     intensity          = Column(Float, default=0.0)
     axes_json          = Column(Text, default="[]")
     waveform_json      = Column(Text, default="[]")
+    heatmap_json       = Column(Text, default="{}")         # EroScripts-style speed buckets
     axis_count         = Column(Integer, default=0)
     health_status      = Column(String, default="unknown", index=True)  # healthy | missing | invalid
     parse_status       = Column(String, default="unanalysed")           # parsed | invalid | missing

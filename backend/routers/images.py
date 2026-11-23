@@ -13,13 +13,15 @@ from sqlalchemy import func, nullslast, select, or_, and_
 from typing import Optional, List, Literal
 
 from database import get_db, _read_config, DATA_DIR
-from models import Image, Gallery, Tag, image_tags, TagSource, gallery_creators, mix_images, Creator, image_creators
+from models import Image, Gallery, Tag, image_tags, TagSource, gallery_creators, mix_images, Creator, image_creators, Funscript
 from schemas import ImageOut, ImageUpdate, CumCountUpdate, EdgeLogIn
 import services.gamification as gami
 from services import activity
+from services import funscripts as funscript_service
 from services import dedup as dedup_svc
 from services import edges as edges_svc
 from services import entity_stats
+from services import crowns as crowns_svc
 from services.file_ops import remove_file
 from services.gallery_deletion import detach_image_references
 from services.tag_filters import apply_image_tag_filters
@@ -522,6 +524,7 @@ def image_stats(image_id: int, db: Session = Depends(get_db)):
     d = entity_stats.image_stats(db, image_id)
     if d is None:
         raise HTTPException(404, "Image not found")
+    d["crowns"] = crowns_svc.category_awards_for(db, "media", image_id)
     return d
 
 
@@ -918,83 +921,13 @@ def update_focal_point(image_id: int, data: dict, db: Session = Depends(get_db))
     return {"focal_x": img.focal_x, "focal_y": img.focal_y}
 
 
-# Filename-suffix → T-Code axis id, per the multi-axis funscript convention used
-# by MultiFunPlayer / OFS. The bare ".funscript" is always the L0 stroke track.
-#   clip.funscript        → L0  (up/down stroke)
-#   clip.surge.funscript  → L1  (forward/back)
-#   clip.sway.funscript   → L2  (left/right)
-#   clip.twist.funscript  → R0  (twist / yaw)
-#   clip.roll.funscript   → R1  (roll)
-#   clip.pitch.funscript  → R2  (pitch)
-_AXIS_SUFFIXES = {
-    "surge": "L1",
-    "sway":  "L2",
-    "twist": "R0",
-    "roll":  "R1",
-    "pitch": "R2",
-}
-
-
-def _read_funscript_json(path: str):
-    """Load a funscript JSON file, returning None on any failure (missing, malformed)."""
-    import json
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return None
-
-
-def _collect_funscript_axes(main_path: str):
-    """
-    Load the main .funscript plus any sibling axis files and return
-    (axes_dict, main_json) where axes_dict maps axisId → actions[].
-
-    Sources, in order:
-      1. The main file's own `actions`            → L0
-      2. A single-file embedded `axes` array      → each {id, actions}
-      3. Sibling files (clip.roll.funscript, …)   → mapped via _AXIS_SUFFIXES
-    Missing or invalid sources are skipped silently — this never raises.
-    """
-    axes = {}
-    main = _read_funscript_json(main_path)
-    if main is None:
-        return axes, None
-
-    if isinstance(main.get("actions"), list):
-        axes["L0"] = main["actions"]
-
-    # Single-file embedded multi-axis (e.g. OFS): {"axes": [{"id": "R1", "actions": [...]}]}
-    embedded = main.get("axes")
-    if isinstance(embedded, list):
-        for ax in embedded:
-            if isinstance(ax, dict) and ax.get("id") and isinstance(ax.get("actions"), list):
-                axes[str(ax["id"]).upper()] = ax["actions"]
-
-    # Sibling axis files next to the main script
-    if main_path.lower().endswith(".funscript"):
-        base = main_path[: -len(".funscript")]
-    else:
-        base = os.path.splitext(main_path)[0]
-    for suffix, axis_id in _AXIS_SUFFIXES.items():
-        sibling = f"{base}.{suffix}.funscript"
-        if os.path.exists(sibling):
-            data = _read_funscript_json(sibling)
-            if data and isinstance(data.get("actions"), list):
-                axes[axis_id] = data["actions"]
-
-    return axes, main
-
-
 @router.get("/{image_id}/funscript")
 def get_funscript(image_id: int, db: Session = Depends(get_db)):
     """
-    Return the funscript JSON for a video that has one.
-
-    Backward compatible: top-level `actions` is still the L0 stroke track, so
-    existing single-axis consumers (waveform viz, sync) are unaffected. A
-    normalized `axes` object ({ "L0": [...], "R1": [...], ... }) is added,
-    populated from sibling axis files and/or an embedded multi-axis array.
+    Return the linked funscript for a video, parsed by the same code as the
+    library: top-level `actions` is the sorted L0 track, `axes` maps axis IDs
+    to actions (sibling files and embedded tracks), plus `stats`, `heatmap`,
+    `metadata` and the saved device `offset_ms`.
     """
     img = db.query(Image).filter(Image.id == image_id).first()
     if not img:
@@ -1003,13 +936,59 @@ def get_funscript(image_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "No funscript associated with this image")
     if not os.path.exists(img.funscript_path):
         raise HTTPException(404, "Funscript file not found on disk")
+    try:
+        payload = funscript_service.video_payload(img)
+    except ValueError as error:
+        raise HTTPException(500, str(error))
+    record = funscript_service.find_record(db, img.funscript_path)
+    payload["funscript_id"] = record.id if record else None
+    return payload
 
-    axes, main = _collect_funscript_axes(img.funscript_path)
-    if main is None:
-        raise HTTPException(500, "Failed to read funscript")
-    # Replace any raw embedded `axes` list with the normalized { axisId: actions } map.
-    main["axes"] = axes
-    return main
+
+@router.get("/{image_id}/funscripts")
+def list_video_funscripts(image_id: int, db: Session = Depends(get_db)):
+    """Every script this video can play: active link, variants beside it, and
+    library scripts assigned to it."""
+    img = db.query(Image).filter(Image.id == image_id).first()
+    if not img:
+        raise HTTPException(404, "Image not found")
+    if not img.is_video:
+        return []
+    return funscript_service.scripts_for_image(db, img)
+
+
+@router.put("/{image_id}/funscript/active")
+def set_active_funscript(image_id: int, body: dict = Body(...), db: Session = Depends(get_db)):
+    """Switch the video to another script. Body: {"funscript_id"} or {"path"}."""
+    img = db.query(Image).filter(Image.id == image_id).first()
+    if not img or not img.is_video:
+        raise HTTPException(404, "Video not found")
+    path = body.get("path")
+    if body.get("funscript_id") is not None:
+        record = db.query(Funscript).filter(Funscript.id == int(body["funscript_id"])).first()
+        if not record:
+            raise HTTPException(404, "Funscript not found")
+        path = record.path
+    if not path or not str(path).lower().endswith(".funscript") or not os.path.isfile(path):
+        raise HTTPException(400, "Choose an existing .funscript file")
+    funscript_service.link_image(db, img, path)
+    db.commit()
+    return {"funscript_path": img.funscript_path}
+
+
+@router.put("/{image_id}/funscript/offset")
+def set_funscript_offset(image_id: int, body: dict = Body(...), db: Session = Depends(get_db)):
+    """Persist the per-video device sync offset (ms, ±10 s)."""
+    img = db.query(Image).filter(Image.id == image_id).first()
+    if not img:
+        raise HTTPException(404, "Image not found")
+    try:
+        value = int(round(float(body.get("offset_ms") or 0)))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "offset_ms must be a number")
+    img.funscript_offset_ms = max(-10000, min(10000, value)) or None
+    db.commit()
+    return {"offset_ms": int(img.funscript_offset_ms or 0)}
 
 
 def _unique_funscript_dest(dest_dir: str, filename: str, old_path: Optional[str] = None) -> str:
@@ -1067,7 +1046,9 @@ def link_funscript(image_id: int, body: dict = Body(...), db: Session = Depends(
     if library_path and os.path.isdir(library_path):
         dest = _unique_funscript_dest(library_path, filename, old_path=img.funscript_path)
     else:
-        dest = os.path.splitext(img.file_path)[0] + ".funscript"
+        # Beside the video: overwrite only the script this video already
+        # links to; an unrelated file of the same name becomes a variant.
+        dest = _unique_funscript_dest(os.path.dirname(img.file_path), filename, old_path=img.funscript_path)
 
     replaced = os.path.exists(dest)
     try:
@@ -1076,16 +1057,7 @@ def link_funscript(image_id: int, body: dict = Body(...), db: Session = Depends(
     except OSError as e:
         raise HTTPException(500, f"Could not write funscript: {e}")
 
-    img.funscript_path = dest
-
-    # Tag as funscripted, same as the scanner does on detection.
-    tag = db.query(Tag).filter(Tag.name == "funscripted").first()
-    if not tag:
-        tag = Tag(name="funscripted", category="type", source=TagSource.manual)
-        db.add(tag)
-        db.flush()
-    if tag not in img.tags:
-        img.tags.append(tag)
+    funscript_service.link_image(db, img, dest)
     db.commit()
     return {"funscript_path": dest, "replaced_existing": replaced,
             "actions": len(parsed["actions"])}
@@ -1099,12 +1071,7 @@ def unlink_funscript(image_id: int, delete_file: bool = False, db: Session = Dep
         raise HTTPException(404, "Image not found")
     if not img.funscript_path:
         raise HTTPException(404, "No funscript linked")
-    if delete_file and os.path.exists(img.funscript_path):
-        try:
-            os.remove(img.funscript_path)
-        except OSError:
-            pass
-    img.funscript_path = None
+    funscript_service.unlink_image(db, img, delete_file=delete_file)
     db.commit()
     return {"ok": True}
 

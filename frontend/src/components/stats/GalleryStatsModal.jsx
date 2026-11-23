@@ -15,6 +15,7 @@ import {
   StatsModalShell, LoadingBody, Panel, Stat, Standout, TagChip,
   fmtDuration, fmtDate, num,
 } from './StatsKit'
+import HonoursPanel from './HonoursPanel'
 
 export default function GalleryStatsModal({ galleryId, onClose }) {
   const t = useT()
@@ -109,6 +110,10 @@ export default function GalleryStatsModal({ galleryId, onClose }) {
               </div>
             </div>
           </div>
+
+          <HonoursPanel crowns={d.crowns}
+                        subtitle="Hall of Fame periods this gallery has topped — each one minted a card that can never be won again"
+                        beatTitle="How many galleries it beat that period" />
 
           <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
 

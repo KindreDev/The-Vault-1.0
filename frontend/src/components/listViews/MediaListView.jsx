@@ -1,10 +1,13 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { CheckSquare, Square, Images as ImagesIcon, Play, Droplets, LayoutGrid } from 'lucide-react'
 import HoverVideoPreview from '../HoverVideoPreview'
 import CardCreatorNames from '../CardCreatorNames'
 import '../../pages/media-list-cards.css'
 import { useVaultStore } from '../../store/vault'
+import { funscriptsApi } from '../../lib/api'
+import CardScriptHeat, { CARD_HEAT_HEIGHT } from '../funscripts/CardScriptHeat'
 import { useT, LocalizedText } from '../../i18n'
 import { CREATOR_TYPE_TEXT } from '../../lib/entityColors'
 import JustifiedGrid from './JustifiedGrid'
@@ -55,7 +58,7 @@ export function formatVideoDuration(seconds) {
 
 
 // ── Thumbnail ──────────────────────────────────────────────────────────────────
-export function ImageThumb({ image, onClick, bulkMode, selected, onSelect, onContextMenu, masonry = false, fill = false, hideCreators = false }) {
+export function ImageThumb({ image, onClick, bulkMode, selected, onSelect, onContextMenu, masonry = false, fill = false, hideCreators = false, scriptHeat = null }) {
   const [failed, setFailed] = useState(false)
   const [hoverVideo, setHoverVideo] = useState(false)
   const addToMultiViewer = useVaultStore(s => s.addToMultiViewer)
@@ -132,16 +135,6 @@ export function ImageThumb({ image, onClick, bulkMode, selected, onSelect, onCon
       {/* Video hover preview */}
       {image.is_video && <HoverVideoPreview imageId={image.id} hovered={hoverVideo} />}
 
-      {/* Video play icon (when not hovering) */}
-      {image.is_video && !hoverVideo && (
-        <div className="absolute inset-0 flex items-center justify-center" style={{ zIndex: 1 }}>
-          <div className="w-8 h-8 rounded-full flex items-center justify-center"
-            style={{ background: 'rgba(0,0,0,0.55)', border: '0.5px solid rgba(255,255,255,0.2)' }}>
-            <Play size={11} fill="white" style={{ color: 'white', marginLeft: 1 }} />
-          </div>
-        </div>
-      )}
-
       {/* Funscripted badge */}
       {image.funscript_path && (
         <div className="absolute top-1 left-1 text-[16px] font-bold px-1 py-0.5 rounded"
@@ -167,7 +160,7 @@ export function ImageThumb({ image, onClick, bulkMode, selected, onSelect, onCon
       )}
 
       {(image.rating > 0 || image.cum_count > 0) && (
-        <div className="absolute bottom-1 right-1 flex items-center gap-1" style={{ zIndex: 3 }}>
+        <div className="absolute right-1 flex items-center gap-1" style={{ zIndex: 3, bottom: scriptHeat ? CARD_HEAT_HEIGHT + 4 : 4 }}>
           {image.rating > 0 && (
             <div className="flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded-full"
               style={{ background: 'rgba(0,0,0,0.75)', color: '#EF9F27' }}>
@@ -195,8 +188,9 @@ export function ImageThumb({ image, onClick, bulkMode, selected, onSelect, onCon
         onMouseLeave={e => { if (!inQueue) e.currentTarget.style.opacity = '0' }}>
         <LayoutGrid size={9} color="#fff" />
       </button>
+      {scriptHeat && <CardScriptHeat heat={scriptHeat} duration={image.duration} />}
       {!hideCreators && image.creators?.length > 0 && <div className="media-list-card-creators"
-        style={{ bottom: image.rating > 0 || image.cum_count > 0 ? 32 : 6 }}>
+        style={{ bottom: (image.rating > 0 || image.cum_count > 0 ? 32 : 6) + (scriptHeat ? CARD_HEAT_HEIGHT + 2 : 0) }}>
         <CardCreatorNames creators={image.creators} colors={TYPE_COLORS} />
       </div>}
       </div>
@@ -212,9 +206,21 @@ const mediaAspect = (img) => (img.width && img.height ? img.width / img.height :
 // hideCreators: on a creator's own page every tile would repeat their name.
 export default function MediaListView({ mode, images, onlyVideos, thumbSize, bulkMode, selected, onSelect, onOpen, onContextMenu, sortBy, sortDir, onSort, onSortDir, hideCreators = false }) {
   const locale = useVaultStore(s => s.locale)
+  // One request per page for every scripted video's mini heatmap.
+  const scriptedIds = useMemo(
+    () => images.filter(img => img.is_video && img.funscript_path).map(img => img.id),
+    [images],
+  )
+  const { data: scriptHeat } = useQuery({
+    queryKey: ['thumb-heatmaps', scriptedIds.join(',')],
+    queryFn: () => funscriptsApi.thumbHeatmaps(scriptedIds).then(r => r.data),
+    enabled: scriptedIds.length > 0,
+    staleTime: 5 * 60_000,
+  })
   const thumb = (img, index, extra = {}) => (
     <ImageThumb key={img.id} image={img} onClick={() => onOpen(index)} bulkMode={bulkMode}
-                selected={selected.has(img.id)} onSelect={onSelect} onContextMenu={onContextMenu} hideCreators={hideCreators} {...extra} />
+                selected={selected.has(img.id)} onSelect={onSelect} onContextMenu={onContextMenu} hideCreators={hideCreators}
+                scriptHeat={scriptHeat?.[img.id] ?? null} {...extra} />
   )
   // Timeline sections line up under their left-aligned month header.
   const squares = (entries) => (

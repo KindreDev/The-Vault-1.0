@@ -19,6 +19,7 @@ from services import entity_stats
 from services.tag_filters import apply_gallery_tag_filters
 from services.creator_avatars import assign_if_missing
 from services.gallery_merge import GalleryMergeError, merge_gallery_records
+from services import crowns as crowns_svc
 from sqlalchemy import text
 
 router = APIRouter()
@@ -648,6 +649,7 @@ def hall_of_fame(db: Session = Depends(get_db), limit: int = 10, offset: int = 0
                   if until is None else {})
         page = ordered_ids[offset:offset + limit]
         by_id = {i.id: i for i in db.query(Image).filter(Image.id.in_(page)).all()}
+        media_crowns = crowns_svc.category_award_counts_bulk(db, "media", page)
         # Counters shown are the window's, not lifetime — a file that tops today
         # should not display the 400 views it earned last year.
         return [{"id": iid, "rank": offset + n + 1,
@@ -657,7 +659,8 @@ def hall_of_fame(db: Session = Depends(get_db), limit: int = 10, offset: int = 0
                  "cum_count": scores[iid]["period_cum"],
                  "edge_count": scores[iid]["period_edges"],
                  "view_seconds": scores[iid]["period_view_seconds"],
-                 "gallery_id": by_id[iid].gallery_id, "is_video": by_id[iid].is_video}
+                 "gallery_id": by_id[iid].gallery_id, "is_video": by_id[iid].is_video,
+                 "crown_count": media_crowns.get(iid, 0)}
                 for n, iid in enumerate(page) if iid in by_id]
 
     # Weights live in services/ranking.py so this list and a file's own stats
@@ -683,13 +686,16 @@ def hall_of_fame(db: Session = Depends(get_db), limit: int = 10, offset: int = 0
           .limit(limit)
           .all()
     )
+    page_ids = [i.id for i in images]
+    media_crowns = crowns_svc.category_award_counts_bulk(db, "media", page_ids)
     return [{"id": i.id, "rank": offset + n + 1,
              "rank_change": deltas.get(i.id, 0),
              "filename": i.filename, "thumb_path": i.thumb_path,
              "view_count": i.view_count, "cum_count": i.cum_count,
              "edge_count": i.edge_count or 0,
              "view_seconds": i.view_seconds or 0,
-             "gallery_id": i.gallery_id, "is_video": i.is_video}
+             "gallery_id": i.gallery_id, "is_video": i.is_video,
+             "crown_count": media_crowns.get(i.id, 0)}
             for n, i in enumerate(images)]
 
 
@@ -728,6 +734,7 @@ def gallery_hof(db: Session = Depends(get_db), limit: int = 5, offset: int = 0,
           .all()
     )
     by_id = {g.id: g for g in rows}
+    gallery_crowns = crowns_svc.category_award_counts_bulk(db, "gallery", page)
 
     out = []
     for n, gid in enumerate(page):
@@ -740,6 +747,7 @@ def gallery_hof(db: Session = Depends(get_db), limit: int = 5, offset: int = 0,
         d["rank_change"]   = deltas.get(gid, 0)
         d["view_seconds"]  = scores[gid]["view_seconds"]
         d["session_count"] = scores[gid]["session_count"]
+        d["crown_count"]   = gallery_crowns.get(gid, 0)
         out.append(d)
     return out
 
@@ -866,6 +874,7 @@ def gallery_stats(gallery_id: int, db: Session = Depends(get_db)):
     d = entity_stats.gallery_stats(db, gallery_id)
     if d is None:
         raise HTTPException(404, "Gallery not found")
+    d["crowns"] = crowns_svc.category_awards_for(db, "gallery", gallery_id)
     return d
 
 
@@ -901,10 +910,14 @@ def set_gallery_cover(gallery_id: int, image_id: int, db: Session = Depends(get_
     img = db.query(Image).filter(Image.id == image_id).first()
     if not img:
         raise HTTPException(404, "Image not found")
-    if img.thumb_path:
-        g.cover_thumb = f"/thumbs/{_os.path.basename(img.thumb_path)}"
-        g.thumb_path  = img.thumb_path
-        db.commit()
+    if not img.thumb_path:
+        raise HTTPException(400, "That file has no thumbnail yet")
+    # Photos and videos alike — a video cover uses its poster frame.
+    # cover_path marks the cover as hand-picked, so a rescan leaves it alone
+    # (the same field curation sets).
+    g.cover_thumb = f"/thumbs/{_os.path.basename(img.thumb_path)}"
+    g.cover_path  = img.file_path
+    db.commit()
     return {"ok": True}
 
 
@@ -978,6 +991,8 @@ def rename_folder_on_disk(gallery_id: int, data: dict, db: Session = Depends(get
             img.file_path = new_path + img.file_path[len(old_path):]
         if img.funscript_path and (img.funscript_path == old_path or img.funscript_path.startswith(old_path + os.sep) or img.funscript_path.startswith(old_path + '/')):
             img.funscript_path = new_path + img.funscript_path[len(old_path):]
+    from services.funscripts import repath_prefix as repath_script_prefix
+    repath_script_prefix(db, old_path, new_path)
 
     # Sync display name only when it matches the old folder basename
     old_folder_name = os.path.basename(old_path)

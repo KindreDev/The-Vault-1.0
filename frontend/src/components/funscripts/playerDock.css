@@ -1,0 +1,19 @@
+.fs-dock-stroke { position:relative; flex:0 0 10px; height:52px; overflow:hidden; border-radius:5px; background:rgba(255,255,255,.06); box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
+.fs-dock-stroke i { position:absolute; left:0; right:0; top:0; height:100%; transform:translateY(50%); background:linear-gradient(180deg,var(--c-accent),color-mix(in srgb,var(--c-accent) 35%,transparent)); will-change:transform; }
+.fs-dock-title > span { display:flex; align-items:center; gap:6px; }
+.fs-dock-title small.is-preview { color:#f0c77b; }
+.fs-dock-heatmap-wrap { position:relative; }
+.fs-dock-loop { position:absolute; top:-3px; bottom:-3px; border:2px solid var(--c-accent); border-radius:6px; background:color-mix(in srgb,var(--c-accent) 14%,transparent); pointer-events:none; }
+.fs-dock-settings { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:8px 14px 12px; border-top:1px solid rgba(255,255,255,.07); }
+.fs-dock-slider { display:flex; flex-direction:column; gap:3px; min-width:150px; flex:1 1 150px; color:rgba(255,255,255,.6); font-size:16px; }
+.fs-dock-slider span { display:flex; justify-content:space-between; gap:8px; }
+.fs-dock-slider b { color:var(--c-accent-text); font-weight:600; }
+.fs-dock-slider input { width:100%; accent-color:var(--c-accent); }
+.fs-dock-ab,.fs-dock-axes { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:rgba(255,255,255,.6); font-size:16px; }
+.fs-dock-ab b { color:var(--c-accent-text); font-weight:600; }
+.fs-dock-ab button,.fs-dock-axes button,.fs-dock-reset { min-height:32px; padding:0 11px; border:1px solid rgba(255,255,255,.15); border-radius:16px; color:rgba(255,255,255,.75); background:rgba(255,255,255,.04); font-size:16px; cursor:pointer; }
+.fs-dock-ab button:hover,.fs-dock-axes button:hover,.fs-dock-reset:hover { border-color:var(--c-accent-line); color:var(--c-accent-text); }
+.fs-dock-ab button:disabled { opacity:.35; cursor:not-allowed; }
+.fs-dock-axes button.is-on { border-color:var(--c-accent-line); color:var(--c-accent-text); background:var(--c-accent-fill); }
+.fs-dock-reset { margin-left:auto; }
+@media (max-width:850px) { .fs-dock-stroke { display:none; } }

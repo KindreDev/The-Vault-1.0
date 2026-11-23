@@ -47,12 +47,14 @@ import { TagPanel, CreatorPanel } from '../components/ViewerPanel'
 import { useAllCreators } from '../hooks/useAllCreators'
 import DeviceControls from '../components/DeviceControls'
 import InlineVideoPlayer from '../components/InlineVideoPlayer'
+import VideoScriptPanel from '../components/funscripts/VideoScriptPanel'
 import useVideoPreparation from '../hooks/useVideoPreparation'
 import { SortDropdown } from '../components/SortDropdown'
 import { useScrollLock } from '../hooks/useScrollLock'
 import { CREATOR_TYPE_TEXT } from '../lib/entityColors'
 
 import ModalLayer from '../components/ModalLayer'
+import VideoDurationBadge from '../components/VideoDurationBadge'
 const SORTS = [
   { value: 'filename',   label: 'Filename' },
   { value: 'sort_order', label: 'Default Order' },
@@ -385,11 +387,7 @@ const ImageThumb = React.memo(function ImageThumb({ image, idx, onClick, onDelet
             </div>
         }
         {image.is_video && <HoverVideoPreview imageId={image.id} hovered={hoverVideo} />}
-        {image.is_video && !hoverVideo && (
-          <div className="absolute top-1 right-1 z-[3] text-white opacity-80" style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.8))' }}>
-            <Play size={12} fill="currentColor" />
-          </div>
-        )}
+        {image.is_video && !hoverVideo && <VideoDurationBadge seconds={image.duration} />}
         {(image.cum_count > 0 || image.edge_count > 0) && (
           <div className="absolute bottom-1 right-1 flex items-center gap-1 z-[3]">
             {image.cum_count > 0 && (
@@ -423,11 +421,11 @@ const ImageThumb = React.memo(function ImageThumb({ image, idx, onClick, onDelet
       </button>
 
       {/* Set as cover button — top-right on hover */}
-      {galleryId && !image.is_video && (
+      {galleryId && (
         <button
           onClick={(e) => { e.stopPropagation(); coverMutation.mutate() }}
           title={t('Set as gallery cover')}
-          className="absolute top-1 right-1 z-[4] opacity-0 group-hover:opacity-100 transition-opacity w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+          className={`absolute ${image.is_video ? 'top-8' : 'top-1'} right-1 z-[4] opacity-0 group-hover:opacity-100 transition-opacity w-6 h-6 rounded-full flex items-center justify-center cursor-pointer`}
           style={{ background: 'rgba(0,0,0,0.75)', color: 'color-mix(in srgb, var(--c-accent) 90%, transparent)' }}>
           <ImagePlus size={11} />
         </button>
@@ -519,7 +517,6 @@ function ImageViewer({ images: propImages, startIdx, galleryId, galleryName, gal
   const filmstripTimer     = useRef(null)
   const isFullscreenRef    = useRef(false)
   const videoPlayerRef     = useRef(null)
-  const funscriptInputRef  = useRef(null)
   const notesSaveTimerRef  = useRef(null)
   const { sessionActive, startSession, finishSession } = useSession()
   const addXpToast      = useVaultStore(s => s.addXpToast)
@@ -1125,7 +1122,7 @@ function ImageViewer({ images: propImages, startIdx, galleryId, galleryName, gal
               <span className="truncate">{galleryName}</span>
               <ExternalLink size={9} className="flex-shrink-0 opacity-40" />
             </div>
-            {!image?.is_video && (
+            {image && (
               <button
                 onClick={() => galleriesApi.setCover(galleryId, image.id).then(() => toast.success(t('Set as gallery cover!'))).catch(() => toast.error(t('Failed')))}
                 className="flex items-center gap-1.5 w-full px-2.5 py-1.5 rounded-[6px] text-[16px] cursor-pointer"
@@ -1136,61 +1133,9 @@ function ImageViewer({ images: propImages, startIdx, galleryId, galleryName, gal
           </div>
         )}
 
-        {/* Funscript loader — videos only */}
+        {/* Funscript: active script, variants, library pick, load/unlink */}
         {image.is_video && (
-          <div className="p-3" style={{ borderBottom: '0.5px solid rgba(255,255,255,0.07)' }}>
-            <div className="text-[16px] text-[rgba(255,255,255,0.3)] uppercase tracking-widest mb-2">{t('Funscript')}</div>
-            <input ref={funscriptInputRef} type="file" accept=".funscript" className="hidden"
-              onChange={e => {
-                const file = e.target.files?.[0]
-                if (!file) return
-                videoPlayerRef.current?.promptLinkFunscript(file)
-                e.target.value = ''
-              }} />
-            <div className="flex flex-col gap-1.5">
-              {image.funscript_path
-                ? <div className="text-[16px] flex items-center gap-1" style={{ color: 'color-mix(in srgb, var(--c-accent) 70%, transparent)' }}><Zap size={16} /> {t('Script attached')}</div>
-                : <div className="text-[16px] text-[rgba(255,255,255,0.25)]">{t('No script attached')}</div>
-              }
-              <button onClick={() => funscriptInputRef.current?.click()}
-                className="flex items-center justify-center gap-1.5 w-full py-1.5 rounded-[6px] text-[16px] cursor-pointer"
-                style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.5)', border: '0.5px solid rgba(255,255,255,0.1)' }}>
-                <FolderOpen size={10} /> {t('Load .funscript')}
-              </button>
-              {image.funscript_path && (
-                <div className="flex gap-1.5">
-                  <button onClick={async () => {
-                      try {
-                        await imagesApi.unlinkFunscript(image.id)
-                        toast.success(t('Funscript unlinked'))
-                        qc.invalidateQueries({ queryKey: ['gallery-images'] })
-                      } catch (err) {
-                        toast.error(err?.response?.data?.detail || t('Could not unlink funscript'))
-                      }
-                    }}
-                    className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-[6px] text-[16px] cursor-pointer"
-                    style={{ background: 'color-mix(in srgb, var(--c-pink) 14%, transparent)', color: 'var(--c-pink)', border: '0.5px solid color-mix(in srgb, var(--c-pink) 30%, transparent)' }}>
-                    <X size={10} /> {t('Unlink script')}
-                  </button>
-                  <button onClick={async () => {
-                      if (!window.confirm(t('Delete the funscript file from disk too? This cannot be undone.'))) return
-                      try {
-                        await imagesApi.unlinkFunscript(image.id, true)
-                        toast.success(t('Funscript unlinked and deleted'))
-                        qc.invalidateQueries({ queryKey: ['gallery-images'] })
-                      } catch (err) {
-                        toast.error(err?.response?.data?.detail || t('Could not unlink funscript'))
-                      }
-                    }}
-                    title={t('Unlink & delete file')}
-                    className="flex items-center justify-center px-2 py-1.5 rounded-[6px] text-[16px] cursor-pointer"
-                    style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.3)', border: '0.5px solid rgba(255,255,255,0.1)' }}>
-                    <Trash2 size={10} />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+          <VideoScriptPanel image={image} playerRef={videoPlayerRef} invalidateKey={['gallery-images']} />
         )}
 
         {/* Cum counter */}

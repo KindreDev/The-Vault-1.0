@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from models import Gallery, Image
 from services.file_ops import remove_file
+from services.funscript_files import is_beside, move_bundle as move_script_bundle, relink_after_move
+from services.funscripts import repath_pairs as repath_scripts
 from services.gallery_deletion import delete_gallery_record, detach_image_references
 
 
@@ -258,11 +260,11 @@ def merge_gallery_records(
                     and os.path.isfile(existing_target_path)
                     and existing_target_image is None
                 ):
+                    previous_path = image.file_path
                     image.file_path = existing_target_path
                     image.filename = os.path.basename(existing_target_path)
-                    expected_funscript = os.path.splitext(existing_target_path)[0] + ".funscript"
-                    if os.path.isfile(expected_funscript):
-                        image.funscript_path = expected_funscript
+                    image.funscript_path = relink_after_move(
+                        image.funscript_path, previous_path, existing_target_path)
                     image.gallery_id = target_id
                     target_by_path[_key(existing_target_path)] = image
                     reserved.add(_key(existing_target_path))
@@ -308,7 +310,9 @@ def merge_gallery_records(
                         conflict_image.preview_path,
                         conflict_image.mask_path,
                     ))
-                    if conflict_image.funscript_path:
+                    # Only the replaced video's own sidecar goes with it; a
+                    # repository script it linked to is never deleted.
+                    if conflict_image.funscript_path and is_beside(conflict_image.funscript_path, conflict_image.file_path):
                         _backup_existing(conflict_image.funscript_path, backups)
                         cleanup_after_commit.append(conflict_image.funscript_path)
                     _retire_conflicting_image(db, conflict_image, cleanup_after_commit)
@@ -331,31 +335,24 @@ def merge_gallery_records(
                     move_file(source_path, destination)
                     moved_files.append((source_path, destination))
 
-                if old_funscript and os.path.isfile(old_funscript):
-                    funscript_destination = os.path.splitext(destination)[0] + ".funscript"
-                    if os.path.lexists(funscript_destination) and not _same_path(old_funscript, funscript_destination):
-                        if collision_strategy == "replace" and not was_renamed:
-                            if _files_identical(old_funscript, funscript_destination):
-                                _backup_existing(old_funscript, backups, target_folder)
-                            else:
-                                _backup_existing(funscript_destination, backups)
-                        else:
-                            funscript_destination = _unique_path(
-                                target_folder,
-                                os.path.basename(funscript_destination),
-                                reserved,
-                            )
-                    if (
-                        not _same_path(old_funscript, funscript_destination)
-                        and os.path.isfile(old_funscript)
-                    ):
-                        move_file(old_funscript, funscript_destination)
-                        moved_files.append((old_funscript, funscript_destination))
-                    new_funscript = funscript_destination
-                elif was_reconciled:
-                    expected_funscript = os.path.splitext(destination)[0] + ".funscript"
-                    if os.path.isfile(expected_funscript):
-                        new_funscript = expected_funscript
+                if was_reconciled:
+                    new_funscript = relink_after_move(old_funscript, source_path, destination)
+                else:
+                    def _clear_for_replace(path, _renamed=was_renamed):
+                        # "replace" makes the source win, scripts included; any
+                        # other strategy leaves the existing file alone.
+                        if collision_strategy == "replace" and not _renamed:
+                            _backup_existing(path, backups)
+                            return True
+                        return False
+
+                    new_funscript, script_moves = move_script_bundle(
+                        source_path, destination, old_funscript, move_file,
+                        on_collision=_clear_for_replace)
+                    moved_files.extend(script_moves)
+                    repath_scripts(db, script_moves)
+                    if old_funscript and not new_funscript and os.path.isfile(old_funscript):
+                        new_funscript = old_funscript
 
                 image.file_path = destination
                 image.filename = os.path.basename(destination)

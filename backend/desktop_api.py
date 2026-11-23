@@ -1,6 +1,6 @@
 """Desktop-only bridge. Browser/LAN clients cannot call these native methods."""
 from services.native_video import NativeVideoBridge
-from services.serial_playback import SerialPlayback
+from services.serial_process import SerialOutputProcess
 import threading
 
 
@@ -8,7 +8,8 @@ class VaultDesktopApi:
     def __init__(self):
         self._win = None
         self._video = NativeVideoBridge(lambda: self._win)
-        self._serial = SerialPlayback(self._video.media_clock)
+        # T-Code output runs in its own process so backend work never delays it.
+        self._serial = SerialOutputProcess(self._video.media_clock)
         self._close_guard = threading.Lock()
         self._closing = False
         self._released = False

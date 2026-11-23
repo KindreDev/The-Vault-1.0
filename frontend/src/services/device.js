@@ -3,7 +3,8 @@
  * pattern engine, funscript player, ramp mode, scheduler, and Edge Mode.
  *
  * Buttplug v4 API key differences from v2/v3:
- *  - device.runOutput(DeviceOutput.PositionWithDuration.percent(pos, durationMs))
+ *  - OutputCmd messages (the SDK's runOutput helpers send `Value: [n]`, which
+ *    Intiface v4 rejects — commands here are built by hand with `Value: n`)
  *  - client.devices is a Map<index, ButtplugClientDevice>
  *  - OutputType.HwPositionWithDuration for linear/stroker devices
  */
@@ -83,6 +84,18 @@ export { normalizeFunscriptActions, sampleFunscriptPosition }
 // Only a payload-shape rejection means the Intiface bridge needs the legacy
 // raw command. A device that drops mid-stream rejects too, and must not switch
 // the whole session to unacknowledged output.
+// A position command that gets no reply must not wedge the output pump: give
+// up waiting and let the next (newer) position go out.
+const INTIFACE_ACK_TIMEOUT_MS = 1500
+
+function withTimeout(promise, ms) {
+  let timer
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Intiface did not acknowledge in time')), ms) }),
+  ]).finally(() => clearTimeout(timer))
+}
+
 function isIntifaceSchemaError(error) {
   return /unknown variant|unknown field|missing field|invalid type|deserializ|schema/i
     .test(String(error?.message || error || ''))
@@ -502,9 +515,21 @@ export class DeviceService {
         const feature = dev.features?.get(command.featureIndex)
         if (!feature || !feature.hasOutput(Buttplug.OutputType.HwPositionWithDuration)) break
         try {
-          await feature.runOutput(
-            Buttplug.DeviceOutput.HwPositionWithDuration.steps(command.steps, command.duration),
-          )
+          // Not feature.runOutput(DeviceOutput.HwPositionWithDuration.steps()):
+          // buttplug-js 4.0.2 serialises that as `Value: [steps]`, and Intiface
+          // v4's schema only accepts a bare number, so every stroke was rejected
+          // ("Got invalid messages … Value … Type Number"). The server can't
+          // even read the Id of a message it fails to validate, so no reply came
+          // back and the await hung. Send the correct shape through the client
+          // ourselves — it still assigns the Id and waits for the Ok.
+          await withTimeout(feature.sendMsgExpectOk({
+            OutputCmd: {
+              Id: 1,
+              DeviceIndex: dev.index,
+              FeatureIndex: command.featureIndex,
+              Command: { HwPositionWithDuration: { Value: command.steps, Duration: command.duration } },
+            },
+          }), INTIFACE_ACK_TIMEOUT_MS)
         } catch (err) {
           // A disconnected device can reject while the sampler is still alive;
           // keep the player running. Only a payload-shape rejection means an
@@ -1412,10 +1437,22 @@ export class DeviceService {
     return actions.length ? { L0: actions } : {}
   }
 
+  // Seconds into the independent script right now (for live previews).
+  getIndependentFunscriptTime() {
+    const s = this._independentFs
+    if (!s) return 0
+    const running = !!this._independentFsTimer || (this._nativeSerialPlaying && this._funscriptOwner === 'independent')
+    return running ? Math.min(s.duration, this._independentTime(s)) : s.startTime
+  }
+
   startIndependentFunscript(payload, options = {}) {
     this._independentFsError = null
     if (!payload) return false
-    if (store().status !== 'connected') {
+    // Preview runs the same clock without a device, so a script can be
+    // watched (dock stroke preview) before connecting. Output starts on the
+    // next tick once a device connects.
+    const connected = store().status === 'connected'
+    if (!connected && !options.preview) {
       this._independentFsError = 'Connect a device before playing a funscript'
       options.onError?.(this._independentFsError)
       return false
@@ -1439,9 +1476,9 @@ export class DeviceService {
     this._funscriptOwner = 'independent'
     useDeviceStore.setState({ mode: 'funscript', previousMode: 'off' })
 
-    const rawDuration = Number(payload.duration || 0)
-    const duration = (rawDuration > 10000 ? rawDuration / 1000 : rawDuration)
-      || this.getIndependentFunscriptDuration(payload)
+    // payload.duration is seconds (scripts can run for hours); fall back to
+    // the last action when it is missing.
+    const duration = Number(payload.duration || 0) || this.getIndependentFunscriptDuration(payload)
     const state = {
       axes,
       curves: Object.fromEntries(Object.entries(axes).map(([axis, actions]) => [axis, new FunscriptCurve(actions)])),
@@ -1464,16 +1501,17 @@ export class DeviceService {
       onEnd: options.onEnd,
       onError: options.onError,
       paused: false,
+      outputting: connected,
     }
     const unsupportedAxes = Object.keys(axes).filter(axis => axis !== 'L0' && store().provider !== 'serial')
-    if (unsupportedAxes.length) {
+    if (unsupportedAxes.length && connected) {
       this._independentFsError = `${store().provider === 'handy' ? 'The Handy' : 'This device'} supports L0 only; ${unsupportedAxes.join(', ')} will be skipped`
       useFunscriptPlayerStore.setState({ compatibilityWarning: this._independentFsError })
     } else {
       useFunscriptPlayerStore.setState({ compatibilityWarning: null })
     }
     this._independentFs = state
-    if (this._nativeSerial && store().provider === 'serial') {
+    if (connected && this._nativeSerial && store().provider === 'serial') {
       this._nativeSerialPlaying = true
       const params = this._nativeSerialParams()
       this._nativeSerial.start({ ...state, curves: undefined, owner: 'independent',
@@ -1553,7 +1591,16 @@ export class DeviceService {
     const interval = this._funscriptOutputInterval()
     const elapsed = s.lastWallAt == null ? interval : clamp(wallNow - s.lastWallAt, 1, 250)
     s.lastWallAt = wallNow
+    const connected = store().status === 'connected'
     const motion = store().motion
+    if (connected && !s.outputting) {
+      // A device connected during a preview: ease into the current position.
+      s.outputting = true
+      s.lastPositions = {}
+      this._fsShaper.beginSync(wallNow, motion.syncSeconds)
+    } else if (!connected) {
+      s.outputting = false
+    }
     const threshold = this._funscriptDirtyThreshold()
     const min = Number(s.range?.min ?? 0), max = Number(s.range?.max ?? 100)
     for (const axis in s.curves) {
@@ -1571,7 +1618,7 @@ export class DeviceService {
       const pos = this._fsShaper.shape(axis, mapped, wallNow, elapsed, motion)
       const previous = s.lastPositions[axis]
       if (previous != null && Math.abs(pos - previous) < threshold) continue
-      this._sendAxis(axis, pos, elapsed)
+      if (connected) this._sendAxis(axis, pos, elapsed)
       s.lastPositions[axis] = pos
     }
     if (wallNow - s.lastUiAt >= UI_TIME_INTERVAL_MS) {

@@ -126,7 +126,8 @@ export default function ImageContextMenu({
         )}
 
         {/* Set as cover */}
-        {onSetCover && bulkCount <= 1 && !image.is_video && (
+        {/* Videos too — the cover uses the video's poster frame. */}
+        {onSetCover && bulkCount <= 1 && (
           <MenuItem icon={ImagePlus} label="Set as cover" onMouseDown={(e) => { e.stopPropagation(); onSetCover?.(); onClose() }} />
         )}
 

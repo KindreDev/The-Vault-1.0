@@ -22,6 +22,7 @@ from models import (
     PanelPlaylistEntry, SessionLog,
 )
 from services.gallery_deletion import delete_gallery_record, detach_image_references
+from services.funscript_files import relink_after_move
 from services.gallery_merge import _merge_metadata
 
 
@@ -94,10 +95,15 @@ def _absorb(db: Session, old: Gallery, new: Gallery) -> None:
         detach_image_references(db, [image.id])
         db.delete(image)
         db.flush()
+        old_path = previous.file_path
         previous.file_path = path
         if not (previous.thumb_path and os.path.exists(previous.thumb_path)):
             previous.thumb_path = thumb
-        previous.funscript_path = funscript
+        if previous.is_video:
+            # Keep a repository link; a sidecar follows the video.
+            previous.funscript_path = relink_after_move(previous.funscript_path, old_path, path) or funscript
+        else:
+            previous.funscript_path = funscript
         previous.file_modified_at = modified
     # Rows whose file did not reappear anywhere in the new folder are stale.
     stale = list(leftovers.values())

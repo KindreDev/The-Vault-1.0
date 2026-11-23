@@ -20,6 +20,8 @@ from sqlalchemy.orm import Session
 
 from models import Gallery, Image, Creator
 from services.gallery_merge import GalleryMergeError, merge_gallery_records, move_file
+from services.funscript_files import move_bundle as move_script_bundle
+from services.funscripts import repath_pairs as repath_scripts, repath_prefix as repath_script_prefix
 
 
 log = logging.getLogger(__name__)
@@ -232,6 +234,7 @@ def _repoint(db: Session, gallery: Gallery, old_root: str, new_root: str):
         if img.funscript_path and _norm(img.funscript_path).lower().startswith(old_root.lower()):
             img.funscript_path = os.path.join(
                 new_root, os.path.relpath(_norm(img.funscript_path), old_root))
+    repath_script_prefix(db, old_root, new_root)
 
 
 def _merge_into(db: Session, gallery: Gallery, src: str, target: str):
@@ -287,6 +290,8 @@ def _merge_into(db: Session, gallery: Gallery, src: str, target: str):
         sidecar = by_sidecar_path.get(_norm(source_path).lower())
         if sidecar:
             sidecar.funscript_path = destination
+        if source_path.lower().endswith(".funscript"):
+            repath_scripts(db, [(source_path, destination)])
 
     gallery.folder_path = target
     try:
@@ -359,24 +364,18 @@ def move_images(db: Session, image_ids: list, target_gallery_id: int) -> dict:
             original_file = img.file_path
             original_funscript = img.funscript_path
             media_moved = False
-            funscript_moved = False
+            script_moves = []
             move_file(original_file, d)
             media_moved = True
 
-            # A funscript belongs beside its video — move it too or the link breaks.
-            if original_funscript and os.path.isfile(original_funscript):
-                fs_target = os.path.splitext(d)[0] + ".funscript"
-                if os.path.lexists(fs_target) and not _norm(fs_target).lower() == _norm(original_funscript).lower():
-                    base, ext = os.path.splitext(os.path.basename(fs_target))
-                    n = 2
-                    while os.path.lexists(os.path.join(dest_dir, f"{base} ({n}){ext}")):
-                        n += 1
-                    fs_target = os.path.join(dest_dir, f"{base} ({n}){ext}")
-                move_file(original_funscript, fs_target)
-                funscript_moved = True
-                img.funscript_path = fs_target
-            elif original_funscript:
-                img.funscript_path = None
+            # Scripts beside the video (main, axis tracks, variants) travel with
+            # it; a repository script stays put and remains linked.
+            if img.is_video:
+                new_link, script_moves = move_script_bundle(original_file, d, original_funscript, move_file)
+                if original_funscript and not new_link and os.path.isfile(original_funscript):
+                    new_link = original_funscript
+                img.funscript_path = new_link
+                repath_scripts(db, script_moves)
 
             img.file_path = d
             img.filename = os.path.basename(d)
@@ -385,8 +384,9 @@ def move_images(db: Session, image_ids: list, target_gallery_id: int) -> dict:
         except Exception as e:      # noqa: BLE001
             if 'original_file' in locals():
                 try:
-                    if funscript_moved and img.funscript_path and os.path.lexists(img.funscript_path):
-                        move_file(img.funscript_path, original_funscript)
+                    for script_src, script_dst in reversed(script_moves):
+                        if os.path.lexists(script_dst) and not os.path.lexists(script_src):
+                            move_file(script_dst, script_src)
                     if media_moved and os.path.lexists(d):
                         move_file(d, original_file)
                 except Exception:

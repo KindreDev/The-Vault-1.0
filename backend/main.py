@@ -1,4 +1,11 @@
 # Natural filename sort added to gallery_images + list_images (galleries.py, images.py)
+import sys as _sys
+if "--serial-worker" in _sys.argv:
+    # The installed exe relaunches itself as the T-Code output worker (its own
+    # interpreter lock). Dispatch before any heavy import or startup work.
+    from services.serial_worker import run as _run_serial_worker
+    _run_serial_worker()
+    _sys.exit(0)
 from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -263,6 +270,12 @@ def _migrate_add_columns():
         "ALTER TABLE images ADD COLUMN notes TEXT DEFAULT ''",
         # First-class funscript collection — added after v1 databases existed
         "ALTER TABLE funscripts ADD COLUMN waveform_json TEXT DEFAULT '[]'",
+        "ALTER TABLE funscripts ADD COLUMN creator VARCHAR",
+        "ALTER TABLE funscripts ADD COLUMN description TEXT",
+        "ALTER TABLE funscripts ADD COLUMN meta_json TEXT DEFAULT '{}'",
+        "ALTER TABLE funscripts ADD COLUMN stroke_depth FLOAT DEFAULT 0.0",
+        "ALTER TABLE funscripts ADD COLUMN heatmap_json TEXT DEFAULT '{}'",
+        "ALTER TABLE images ADD COLUMN funscript_offset_ms INTEGER",
         # creators — banner persistence columns
         "ALTER TABLE creators ADD COLUMN banner_image_id INTEGER",
         "ALTER TABLE creators ADD COLUMN banner_y FLOAT DEFAULT 20.0",
@@ -964,7 +977,19 @@ _seed_ai_tag_vocab()
 
 from app_version import APP_VERSION
 
-app = FastAPI(title="The Vault", version=APP_VERSION)
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def _lifespan(app):
+    # Startup and shutdown handlers are defined further down in this file.
+    await _start_hof_schedule()
+    await _on_startup()
+    yield
+    await _stop_hof_schedule()
+
+
+app = FastAPI(title="The Vault", version=APP_VERSION, lifespan=_lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -1132,13 +1157,11 @@ async def stream_console_log(request: Request):
     )
 
 
-@app.on_event("startup")
 async def _start_hof_schedule():
     from services.hof_schedule import run
     app.state.hof_schedule = asyncio.create_task(run())
 
 
-@app.on_event("shutdown")
 async def _stop_hof_schedule():
     task = getattr(app.state, "hof_schedule", None)
     if task:
@@ -1149,7 +1172,6 @@ async def _stop_hof_schedule():
             pass
 
 
-@app.on_event("startup")
 async def _on_startup():
     """Write a startup banner directly to the log buffer."""
     import platform
@@ -1428,26 +1450,121 @@ if __name__ == "__main__":
         # app in a native WebView2 (Chromium) window.  The console window is
         # hidden (console=False in vault.spec) so everything is self-contained.
 
-        _server_started = threading.Event()
+        # Startup errors (e.g. "port 8000 is reserved by Windows") are captured
+        # here so the window can show them instead of a blank page. uvicorn logs
+        # a bind failure on "uvicorn.error" and then calls sys.exit(1) inside
+        # this thread, which would otherwise vanish without a trace.
+        _server_errors: list[str] = []
+
+        class _StartupErrorCapture(logging.Handler):
+            def emit(self, record):
+                if record.levelno >= logging.ERROR:
+                    try:
+                        _server_errors.append(record.getMessage())
+                    except Exception:
+                        pass
+
+        logging.getLogger("uvicorn.error").addHandler(_StartupErrorCapture())
 
         def _run_server():
-            # Signal readiness after the first successful health-check poll below.
             # Bind 0.0.0.0 so the mobile app (phone on the same WiFi) can reach the
             # desktop server over LAN. 127.0.0.1 connections (PyWebView) still work.
-            uvicorn.run(app, host="0.0.0.0", port=8000, reload=False,
-                        log_config=None)
+            try:
+                uvicorn.run(app, host="0.0.0.0", port=8000, reload=False,
+                            log_config=None)
+            except BaseException as exc:  # SystemExit from a failed bind included
+                if not isinstance(exc, SystemExit) or exc.code not in (0, None):
+                    _server_errors.append(repr(exc))
+                raise
 
         srv_thread = threading.Thread(target=_run_server, daemon=True, name="vault-server")
         srv_thread.start()
 
-        # Poll the health endpoint until the server responds (max ~5 s).
-        import time, urllib.request, urllib.error
-        for _i in range(50):
+        import time, urllib.request, urllib.error, html as _html
+
+        def _server_is_up() -> bool:
             try:
-                urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=0.5)
-                break
+                with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=1) as r:
+                    return r.status == 200
             except Exception:
-                time.sleep(0.1)
+                return False
+
+        _SPLASH_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#0e0e0e;color:#cfcfcf;
+font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+h1{margin:0;font-weight:600;letter-spacing:.08em;font-size:28px;color:#fff}
+.bar{width:220px;height:3px;background:#222;border-radius:3px;overflow:hidden}
+.bar i{display:block;width:40%;height:100%;background:#8b5cf6;border-radius:3px;
+animation:s 1.2s ease-in-out infinite}
+@keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+p{margin:0;font-size:13px;color:#777}
+</style></head><body><div class="wrap"><h1>THE VAULT</h1>
+<div class="bar"><i></i></div><p id="msg">Opening the vault…</p></div>
+</body></html>"""
+
+        def _error_html(detail: str) -> str:
+            port_blocked = "10013" in detail or "10048" in detail or "bind" in detail.lower()
+            if port_blocked and "10048" in detail:
+                why = ("Port 8000 is already in use by another program "
+                       "(often another copy of The Vault that is still closing).")
+                fix = ("Close any other running copy of The Vault (check Task Manager "
+                       "for <b>vault.exe</b>), then open The Vault again.")
+            elif port_blocked:
+                why = ("Windows has reserved port 8000 for itself (Hyper-V / WSL / "
+                       "Docker reserve random port ranges), so The Vault is not allowed to use it.")
+                fix = ("Open <b>PowerShell as Administrator</b> and run these lines, then open The Vault again:"
+                       "<pre>net stop winnat\n"
+                       "netsh int ipv4 add excludedportrange protocol=tcp startport=8000 numberofports=1\n"
+                       "net start winnat</pre>"
+                       "The middle line permanently keeps port 8000 free for The Vault.")
+            else:
+                why = "The Vault's server stopped while starting up."
+                fix = "Try opening The Vault again. If it keeps happening, send Claudia the details below."
+            return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{{margin:0;min-height:100%;background:#0e0e0e;color:#cfcfcf;
+font-family:'Segoe UI',system-ui,sans-serif}}
+.wrap{{max-width:720px;margin:0 auto;padding:64px 24px}}
+h1{{color:#fff;font-weight:600;margin:0 0 16px}}
+p{{line-height:1.6}}
+pre{{background:#181818;border:1px solid #2a2a2a;border-radius:8px;padding:12px 14px;
+color:#e9d5ff;white-space:pre-wrap;user-select:text}}
+code{{color:#888;font-size:12px;white-space:pre-wrap;user-select:text}}
+</style></head><body><div class="wrap">
+<h1>The Vault couldn't start</h1>
+<p>{why}</p><p>{fix}</p>
+<p style="margin-top:32px;color:#666">Details</p>
+<code>{_html.escape(detail)}</code>
+</div></body></html>"""
+
+        def _wait_then_load(window, url):
+            # Runs on pywebview's worker thread once the splash window exists.
+            # Wait as long as the server thread is alive (big collections can take
+            # a while to warm up); the moment /api/health answers, load the app.
+            # If the server thread dies first, show why instead of a blank page.
+            started = time.monotonic()
+            hinted = False
+            while True:
+                if _server_is_up():
+                    window.load_url(url)
+                    return
+                if not srv_thread.is_alive():
+                    if _server_is_up():   # another Vault instance owns :8000
+                        window.load_url(url)
+                        return
+                    detail = "\n".join(_server_errors) or "The server thread exited without an error message."
+                    logging.getLogger("vault").error(f"Desktop startup failed: {detail}")
+                    window.load_html(_error_html(detail))
+                    return
+                if not hinted and time.monotonic() - started > 20:
+                    hinted = True
+                    try:
+                        window.evaluate_js(
+                            "var m=document.getElementById('msg');"
+                            "if(m)m.textContent='Still starting up — large collections take a moment…'")
+                    except Exception:
+                        pass
+                time.sleep(0.25)
 
         try:
             import webview  # pywebview — installed via requirements.txt
@@ -1482,9 +1599,13 @@ if __name__ == "__main__":
             except Exception:
                 pass  # best-effort; a fixed "0" just means no busting this launch
 
+            _app_url = f"http://127.0.0.1:8000/?b={_build_id}"
+            # The window opens immediately on a local splash page and only
+            # navigates to the app once the server answers /api/health — so it
+            # can never show a blank page from loading before the server is up.
             _win = webview.create_window(
                 "The Vault",
-                f"http://127.0.0.1:8000/?b={_build_id}",
+                html=_SPLASH_HTML,
                 width=1440,
                 height=900,
                 min_size=(1024, 700),
@@ -1502,7 +1623,8 @@ if __name__ == "__main__":
             # is re-attached on every page load. Injecting it once here via
             # evaluate_js only worked until the first reload, which replaced the
             # document and discarded the listener.
-            webview.start(gui="edgechromium", debug=False, private_mode=False, storage_path=_wv_storage)
+            webview.start(_wait_then_load, (_win, _app_url),
+                          gui="edgechromium", debug=False, private_mode=False, storage_path=_wv_storage)
             # webview.start() blocks until the window is closed.
             # os._exit() is a hard exit — it kills all threads (including uvicorn's
             # asyncio ThreadPoolExecutor non-daemon threads) instead of waiting for
@@ -1517,6 +1639,8 @@ if __name__ == "__main__":
                 f"PyWebView unavailable ({_wv_err}); falling back to browser."
             )
             import webbrowser
+            while srv_thread.is_alive() and not _server_is_up():
+                time.sleep(0.25)
             webbrowser.open("http://127.0.0.1:8000")
             srv_thread.join()   # keep process alive while the server runs
 

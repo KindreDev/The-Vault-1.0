@@ -1,7 +1,7 @@
 import HoverVideoPreview from '../components/HoverVideoPreview'
 import { useVaultStore } from '../store/vault'
 import { LocalizedText, useT } from '../i18n'
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Trophy, Droplets, Images, Eye, Crown, Play, Film, Clock, TrendingUp, ArrowUp, ArrowDown, ChevronDown, X } from 'lucide-react'
@@ -16,6 +16,7 @@ import { creatorTypeColors, RARITY_COLORS } from '../lib/entityColors'
 
 import ModalLayer from '../components/ModalLayer'
 import TagHallOfFame from '../components/hof/TagHallOfFame'
+import VideoDurationBadge from '../components/VideoDurationBadge'
 // ── Color maps ────────────────────────────────────────────────────────────────
 const TYPE_COLORS = creatorTypeColors(25)
 
@@ -665,13 +666,7 @@ function MediaCard({ item, rank, imgHeight = 220, showRank = false, onClick }) {
           onError={e => { e.target.style.display = 'none' }}
         />
         {item.is_video && <HoverVideoPreview imageId={item.id} hovered={hoverVideo} />}
-        {item.is_video && !hoverVideo && (
-          <div className="absolute top-1.5 right-1.5 z-[3] flex items-center gap-1 px-1.5 py-0.5 rounded-full"
-               style={{ background: 'rgba(0,0,0,0.65)', color: 'rgba(255,255,255,0.85)' }}>
-            <Play size={9} fill="currentColor" />
-            <Film size={9} />
-          </div>
-        )}
+        {item.is_video && !hoverVideo && <VideoDurationBadge seconds={item.duration} className="top-1.5 right-1.5" />}
         {showRank && (
           <div className="absolute top-2 left-2 z-[3]">
             <RankBadge rank={rank} />
@@ -682,7 +677,10 @@ function MediaCard({ item, rank, imgHeight = 220, showRank = false, onClick }) {
         <div className="text-[12px] font-medium text-[rgba(255,255,255,0.6)] truncate mb-0.5">{item.filename}</div>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <StatRow views={item.view_count} cum={item.cum_count} />
-          <RankChange change={item.rank_change} />
+          <div className="flex items-center gap-1.5">
+            <CrownCount n={item.crown_count} />
+            <RankChange change={item.rank_change} />
+          </div>
         </div>
       </div>
     </div>
@@ -717,7 +715,10 @@ function GalleryCard({ gallery, rank, imgHeight = 220, showRank = false, onClick
         )}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <StatRow views={gallery.view_count} cum={gallery.cum_count} />
-          <RankChange change={gallery.rank_change} />
+          <div className="flex items-center gap-1.5">
+            <CrownCount n={gallery.crown_count} />
+            <RankChange change={gallery.rank_change} />
+          </div>
         </div>
       </div>
     </div>
@@ -806,6 +807,7 @@ export default function HallOfFame() {
   // live one, and the page always opens live — history is a visit, not a home.
   const [ago, setAgo] = useState(0)
   const selectPeriod = useCallback((p) => { setPeriod(p); setAgo(0); saveHofPeriod(p) }, [])
+  const jumpToAgo = useCallback((a) => setAgo(a), [])
   const isPast = period !== 'all' && ago > 0
 
   // Page fetchers for the "know more" list. Wrapped in useCallback so the modal
@@ -875,7 +877,11 @@ export default function HallOfFame() {
 
   // The backdrop follows whoever leads the board you're looking at, so switching
   // to "This week" swaps the whole page's identity to that week's girl.
-  const topCreatorId = creatorHof?.[0]?.id ?? null
+  // Only update when we have REAL data (not placeholder from the previous period),
+  // so the collage holds the last confirmed #1 until the new period's data lands.
+  const confirmedTopRef = useRef(null)
+  if (!creatorHofStale) confirmedTopRef.current = creatorHof?.[0]?.id ?? null
+  const topCreatorId = confirmedTopRef.current
 
   // The creator board is the centrepiece. Keep the whole viewport covered until
   // the selected period's creator ranking is available, and surface a retry if
@@ -946,12 +952,16 @@ export default function HallOfFame() {
           <div className="flex flex-wrap items-center gap-3">
             {period !== 'all' && (
               <HofPeriodStepper
+                period={period}
+                ago={ago}
+                historySince={historySince}
                 label={periodLabel}
                 canBack={canGoBack}
                 canForward={ago > 0}
                 onBack={() => setAgo(a => a + 1)}
                 onForward={() => setAgo(a => Math.max(0, a - 1))}
                 onNow={() => setAgo(0)}
+                onJump={jumpToAgo}
                 backTitle={t({ day: 'Previous day', week: 'Previous week', month: 'Previous month' }[period])}
                 forwardTitle={t({ day: 'Next day', week: 'Next week', month: 'Next month' }[period])}
                 nowLabel={t({ day: 'Today', week: 'This week', month: 'This month' }[period])}

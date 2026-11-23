@@ -12,6 +12,7 @@ import {
 import { tagsApi, imagesApi, tagVocabApi } from '../lib/api'
 
 import ModalLayer from '../components/ModalLayer'
+import VideoDurationBadge from '../components/VideoDurationBadge'
 // ── Category config ───────────────────────────────────────────────────────────
 const CAT_ICONS = {
   sex_act: Flame, body_part: Zap, physical_feature: Sparkles,
@@ -666,11 +667,7 @@ function ImagePanel({ tag, allTags, onClose }) {
                   )}
                 </button>
 
-                {img.is_video && (
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <Play size={16} className="text-white opacity-80" />
-                  </div>
-                )}
+                {img.is_video && <VideoDurationBadge seconds={img.duration} />}
                 {img.confidence && (
                   <div className="absolute bottom-1 right-1 px-1 py-0.5 rounded text-[11px] font-medium opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
                        style={{ background: `${color}cc`, color: '#fff' }}>
@@ -996,12 +993,12 @@ export default function TagManager() {
         )}
       </AnimatePresence>
 
-      {/* AI Tagging Settings modal */}
-      <AnimatePresence>
-        {showAiSettings && (
-          <AiTaggingSettingsModal onClose={() => setShowAiSettings(false)} />
-        )}
-      </AnimatePresence>
+      {/* AI Tagging Settings modal. No exit animation on purpose: its nested
+          animated parts could keep the fade-out from finishing, which left an
+          invisible backdrop over the app that swallowed every click. */}
+      {showAiSettings && (
+        <AiTaggingSettingsModal onClose={() => setShowAiSettings(false)} />
+      )}
     </div>
   )
 }

@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from models import IntakeRoot, IntakeFolder, IntakeItem, Creator, Gallery, LibraryRoot, Image
 from database import CONFIG_FILE, SessionLocal
+from services.funscript_files import find_sidecar, scripts_for_video
 from services.scanner import (
     IMAGE_EXTENSIONS, VIDEO_EXTENSIONS,
     make_thumb_path, generate_thumbnail, generate_video_thumbnail,
@@ -344,36 +345,45 @@ def _media_metadata(path: str, is_video: bool) -> tuple[Optional[int], Optional[
 
 
 def _move_funscript(src_media: str, dest_media: str, mode: str = "beside") -> Optional[str]:
-    """Move a `<base>.funscript` sidecar for a video being sorted into the vault.
+    """Move every script that belongs to a video being sorted into the vault:
+    the main track, its axis tracks and named variants (``clip.soft.funscript``).
 
     mode="beside"  → next to the video in its destination folder (default).
-    mode="library" → into the central funscript library folder, named after the
-                     video so filename-matching keeps them linked. Falls back to
+    mode="library" → into the central funscript library folder. Falls back to
                      "beside" when no library folder is configured.
 
-    Either way the script is named after the (possibly renamed) destination
-    video, so filename-match sync keeps working. Returns the final path, or
-    None when the video had no sidecar.
+    Each script keeps its suffix relative to the (possibly renamed) video, so
+    ``clip.roll.funscript`` stays paired with ``clip.funscript``. Returns the
+    path the video should link to, or None when it had no script.
     """
-    fs_src = os.path.splitext(src_media)[0] + ".funscript"
-    if not os.path.exists(fs_src):
+    bundle = scripts_for_video(src_media)
+    if not bundle:
         return None
-
-    fs_name = os.path.splitext(os.path.basename(dest_media))[0] + ".funscript"
-    fs_dest = None
+    link = find_sidecar(src_media)
+    dest_dir = os.path.dirname(dest_media)
     if mode == "library":
         library = (_read_config().get("funscript_library_path") or "").strip()
         if library:
             try:
                 os.makedirs(library, exist_ok=True)
-                fs_dest = _unique_dest(library, fs_name)
+                dest_dir = library
             except OSError:
-                fs_dest = None   # unwritable library → fall back to beside
-    if fs_dest is None:
-        fs_dest = _unique_dest(os.path.dirname(dest_media), fs_name)
-
-    _move_file(fs_src, fs_dest)
-    return fs_dest
+                pass   # unwritable library → fall back to beside
+    old_base = os.path.splitext(os.path.basename(src_media))[0]
+    new_base = os.path.splitext(os.path.basename(dest_media))[0]
+    # One collision-free base for the whole bundle keeps axis tracks paired.
+    candidate_base, counter = new_base, 2
+    while any(os.path.lexists(os.path.join(dest_dir, candidate_base + os.path.basename(path)[len(old_base):]))
+              for path in bundle):
+        candidate_base = f"{new_base} ({counter})"
+        counter += 1
+    final_link = None
+    for path in bundle:
+        target = os.path.join(dest_dir, candidate_base + os.path.basename(path)[len(old_base):])
+        _move_file(path, target)
+        if link and os.path.normcase(path) == os.path.normcase(link):
+            final_link = target
+    return final_link
 
 
 # ── 7-Zip (7z.exe) driver ───────────────────────────────────────────────────────
@@ -956,7 +966,7 @@ def scan_intake(db: Session, root_id: Optional[int] = None, job_id: Optional[str
 
             has_fs = False
             if is_video:
-                has_fs = os.path.exists(os.path.splitext(full)[0] + ".funscript")
+                has_fs = find_sidecar(full) is not None
 
             evidence = {"phash": None, "content_hash": None, "duplicate_of": None,
                         "duplicate_kind": None, "duplicate_distance": None}
@@ -1304,7 +1314,8 @@ def commit_items(db: Session, item_ids: list, target: dict, job_id: Optional[str
                         img = (link_db.query(_Image)
                                       .filter(_Image.file_path == video_path).first())
                         if img:
-                            img.funscript_path = fs_path
+                            from services.funscripts import link_image
+                            link_image(link_db, img, fs_path)
                     link_db.commit()
                 except Exception as e:
                     link_db.rollback()
@@ -1436,9 +1447,10 @@ def discard_items(db: Session, item_ids: list, action: str = "hide") -> dict:
         try:
             if item.source_path and os.path.exists(item.source_path):
                 _send_to_trash(item.source_path)
-            sidecar = os.path.splitext(item.source_path)[0] + ".funscript"
-            if item.has_funscript and os.path.exists(sidecar):
-                _send_to_trash(sidecar)
+            if item.has_funscript:
+                for sidecar in scripts_for_video(item.source_path):
+                    if os.path.exists(sidecar):
+                        _send_to_trash(sidecar)
             deleted += 1
         except OSError as exc:
             errors.append({"id": iid, "name": item.filename, "error": str(exc)})
@@ -1642,12 +1654,18 @@ def list_items(db: Session, *, status: str = "pending", page: int = 1, limit: in
         "size": IntakeItem.file_size,
         "duplicate": case((IntakeItem.duplicate_kind == "exact_content", 0),
                           (IntakeItem.duplicate_kind == "perceptual_image", 1), else_=2),
-    }.get(sort, IntakeItem.discovered_at)
-    order = order_col.asc() if direction == "asc" else order_col.desc()
+    }.get(sort)
+    # "Date" means when the file landed on disk (its modified time), not when a
+    # scan first noticed it — one scan discovers a whole batch at the same moment.
+    if order_col is None:
+        cols = (IntakeItem.source_mtime, IntakeItem.discovered_at)
+    else:
+        cols = (order_col,)
+    order = [c.asc() if direction == "asc" else c.desc() for c in cols]
     limit = max(1, min(int(limit), 200))
     page = max(1, int(page))
     cache: dict = {}
-    rows = q.order_by(order, IntakeItem.id.desc()).offset((page - 1) * limit).limit(limit).all()
+    rows = q.order_by(*order, IntakeItem.id.desc()).offset((page - 1) * limit).limit(limit).all()
     return {"total": total, "duplicate_total": duplicate_total, "page": page,
             "limit": limit, "has_more": page * limit < total,
             "items": [_item_payload(db, item, cache) for item in rows]}
@@ -1662,12 +1680,14 @@ def list_folders(db: Session, *, status: str = "pending", page: int = 1,
     if search.strip():
         q = q.filter(IntakeFolder.name.ilike(f"%{search.strip()}%"))
     total = q.count()
-    order_col = {"name": IntakeFolder.name, "size": IntakeFolder.total_size}.get(
-        sort, IntakeFolder.discovered_at)
-    order = order_col.asc() if direction == "asc" else order_col.desc()
+    order_col = {"name": IntakeFolder.name, "size": IntakeFolder.total_size}.get(sort)
+    # Date = newest file inside the folder (see `source_mtime`), not scan time.
+    cols = (order_col,) if order_col is not None else (IntakeFolder.source_mtime,
+                                                      IntakeFolder.discovered_at)
+    order = [c.asc() if direction == "asc" else c.desc() for c in cols]
     limit = max(1, min(int(limit), 100))
     page = max(1, int(page))
-    rows = q.order_by(order, IntakeFolder.id.desc()).offset((page - 1) * limit).limit(limit).all()
+    rows = q.order_by(*order, IntakeFolder.id.desc()).offset((page - 1) * limit).limit(limit).all()
     payload = []
     for folder in rows:
         children = db.query(IntakeItem).filter(IntakeItem.folder_id == folder.id)

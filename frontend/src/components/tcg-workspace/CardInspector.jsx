@@ -3,11 +3,11 @@ import ModalLayer from '../ModalLayer'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Image as ImageIcon, RotateCcw, Star, User, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, Eye, EyeOff, FolderOpen, Image as ImageIcon, RotateCcw, Star, User, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { tcgV2Api } from '../../lib/api'
-import TCGV2CardFace from '../tcg-v2/TCGV2CardFace'
+import TCGV2CardFace, { readTraitsHidden, writeTraitsHidden } from '../tcg-v2/TCGV2CardFace'
 import CardTab from './inspector/CardTab'
 import ContentTab from './inspector/ContentTab'
 import CollectionTab from './inspector/CollectionTab'
@@ -48,6 +48,8 @@ export default function CardInspector({ card, onClose, advanced, classificationV
   const navigate = useNavigate()
   const [tab, setTab] = useState('Card')
   const [flipped, setFlipped] = useState(false)
+  const [traitsHidden, setTraitsHidden] = useState(readTraitsHidden)
+  const toggleTraits = () => { writeTraitsHidden(!traitsHidden); setTraitsHidden(!traitsHidden) }
   useEffect(() => setFlipped(false), [card.id])
   const tabs = advanced ? ADVANCED_TABS : TABS
   const qc = useQueryClient()
@@ -101,9 +103,17 @@ export default function CardInspector({ card, onClose, advanced, classificationV
           <div className="tcgcw-flip__front" aria-hidden={flipped}><TCGV2CardFace card={detail ? { ...detail.card, presentation_override: detail.presentation_override } : card} width="min(36vw, 520px)" showEffects={!flipped} videoPresentation="full" fallback={<ArchivedFace card={card} />} /></div>
           <div className="tcgcw-flip__back" aria-hidden={!flipped}>{detail && <CardBack detail={detail} name={name} />}</div>
         </div>
-        <button type="button" className="tcgcw-flip-button" onClick={() => setFlipped(value => !value)} disabled={!detail}>
-          <RotateCcw size={16} />{t(flipped ? 'Show the front' : 'Flip card')}
-        </button>
+        <div className="tcgcw-card-buttons">
+          <button type="button" className="tcgcw-flip-button" onClick={() => setFlipped(value => !value)} disabled={!detail}>
+            <RotateCcw size={16} />{t(flipped ? 'Show the front' : 'Flip card')}
+          </button>
+          {face.traits?.length > 0 ? (
+            <button type="button" className="tcgcw-flip-button" onClick={toggleTraits} aria-pressed={traitsHidden}
+                    title={t('Show or hide the tag labels on every card')}>
+              {traitsHidden ? <Eye size={16} /> : <EyeOff size={16} />}{t(traitsHidden ? 'Show tags' : 'Hide tags')}
+            </button>
+          ) : null}
+        </div>
       </motion.div>
       <div className="tcgws-inspector-info">
         <header className="tcgcw-header">

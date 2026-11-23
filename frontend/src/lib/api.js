@@ -327,6 +327,12 @@ export const imagesApi = {
     api.post('/images/bulk-assign-creator', { image_ids: imageIds, creator_id: creatorId }),
   linkFunscript:      (id, content)   => api.post(`/images/${id}/funscript`, { content }),
   unlinkFunscript:    (id, deleteFile = false) => api.delete(`/images/${id}/funscript`, { params: { delete_file: deleteFile } }),
+  getFunscript:       (id)            => api.get(`/images/${id}/funscript`),
+  // Every script the video can play: active link, variants beside it, and
+  // library scripts assigned to it.
+  listFunscripts:     (id)            => api.get(`/images/${id}/funscripts`),
+  setActiveFunscript: (id, body)      => api.put(`/images/${id}/funscript/active`, body),
+  setFunscriptOffset: (id, offsetMs)  => api.put(`/images/${id}/funscript/offset`, { offset_ms: offsetMs }),
 }
 
 // ── Sessions ──────────────────────────────────────────────────────────────────
@@ -471,6 +477,7 @@ export const panelPlaylistsApi = {
 export const funscriptsApi = {
   list:        (params = {}) => api.get('/funscripts', { params }),
   get:         (id) => api.get(`/funscripts/${id}`),
+  thumbHeatmaps: (ids) => api.get('/funscripts/thumb-heatmaps', { params: { ids: ids.join(',') } }),
   payload:     (id) => api.get(`/funscripts/${id}/payload`),
   payloadUrl:  (url) => api.get(url),
   markPlayed:  (id) => api.post(`/funscripts/${id}/played`),
@@ -479,6 +486,10 @@ export const funscriptsApi = {
   favorite:    (id, favorite = true) => api.patch(`/funscripts/${id}`, { is_favorite: favorite }),
   addTag:      (id, tag) => api.post(`/funscripts/${id}/tags`, { name: tag }),
   removeTag:   (id, tagId) => api.delete(`/funscripts/${id}/tags/${encodeURIComponent(tagId)}`),
+  suggestions: (id, q) => api.get(`/funscripts/${id}/suggestions`, { params: q ? { q } : {} }),
+  linkVideo:   (id, imageId) => api.post(`/funscripts/${id}/link`, { image_id: imageId }),
+  unlinkVideo: (id) => api.post(`/funscripts/${id}/unlink`),
+  forget:      (id) => api.delete(`/funscripts/${id}`),
   playlists: {
     list:       () => api.get('/funscripts/playlists'),
     get:        (id) => api.get(`/funscripts/playlists/${id}`),

@@ -3927,6 +3927,8 @@ def list_packs(db: Session) -> list[dict]:
             continue
         if not tokens and not (product.active and product.purchasable):
             continue
+        if not _pack_can_open(db, product, tokens):
+            continue
         pack = {**pack_dict(product, release), "tokens": tokens}
         if product.product_kind == "weekly_protection":
             previews_by_release = {
@@ -3939,6 +3941,22 @@ def list_packs(db: Session) -> list[dict]:
             pack["preview_art_urls"] = preview_art_urls
         packs.append(pack)
     return packs
+
+
+def _pack_can_open(db: Session, product: TCGPackProduct, tokens: int) -> bool:
+    """Hide packs that would always fail to open: a buy-only pack that hasn't
+    passed its odds check, or a pack whose card pool is empty."""
+    if not tokens and not _json(product.simulation_report, {}).get("approved"):
+        return False
+    if product.product_kind == "weekly_protection":
+        return True  # its pool depends on the release picked when opening
+    try:
+        if _eligible_pack_query(db, product, None).first() is not None:
+            return True
+    except ValueError:
+        return False
+    # Every pack also draws earned Bond and Hall of Fame cards.
+    return bool(_dynamic_earned_pack_entries(db, set()))
 
 
 def award_pack_token(
@@ -4121,6 +4139,41 @@ def _pick_pack_entry(
         if missing:
             pool = missing
     return rng.choice(pool)
+
+
+PACK_SLOT_ATTEMPTS = 12
+
+
+def _pick_preparable_entry(
+    db: Session, rng: random.Random, pool: list, all_entries: list, rarity: str,
+    used: set[int], owned: set[int], unusable: set[int], prioritize_missing: bool,
+):
+    """Pick a card for one slot and prepare its face (the same contract the
+    collection uses). A card that can't be prepared is skipped for the rest of
+    the pack and another card of the same rarity takes the slot; if the slot's
+    own pool runs dry, any card from the whole pack pool may fill it."""
+    import logging
+    log = logging.getLogger(__name__)
+    for candidates in (pool, all_entries):
+        for _ in range(PACK_SLOT_ATTEMPTS):
+            usable = [entry for entry in candidates if entry.card_id not in unusable]
+            if not usable:
+                break
+            entry = _pick_pack_entry(rng, usable, rarity, used, owned, prioritize_missing)
+            card = entry.card if isinstance(entry, TCGChecklistEntry) else db.get(Card, entry.card_id)
+            if card is None:
+                unusable.add(entry.card_id)
+                continue
+            savepoint = db.begin_nested()
+            try:
+                prepare_card_face_for_reveal(db, card)
+                savepoint.commit()
+                return entry
+            except Exception as exc:
+                savepoint.rollback()
+                unusable.add(entry.card_id)
+                log.warning("Pack skipped card %s (%s slot): %s", entry.card_id, rarity, exc)
+    raise ValueError("No card in this pack's pool could be prepared right now. Try again in a moment.")
 
 
 class _FrozenPackEntry:
@@ -4329,10 +4382,13 @@ def open_pack_product(
     selected: list[tuple[TCGChecklistEntry | _FrozenPackEntry, str]] = []
     target_count = (math.ceil(card_count / 2) if target_card_type in {"image", "gallery"} else 1) if target_card_type else 0
     target_slots = set(rng.sample(range(card_count), target_count)) if target_count else set()
+    # Cards whose face can't be prepared (missing file, failed mask…) are
+    # skipped and replaced, so one bad card never fails the whole pack.
+    unusable: set[int] = set()
     for slot_index, rarity in enumerate(slot_rarities):
         pool = target_entries if slot_index in target_slots else entries
-        entry = _pick_pack_entry(
-            rng, pool, rarity, used, owned,
+        entry = _pick_preparable_entry(
+            db, rng, pool, entries, rarity, used, owned, unusable,
             prioritize_missing=bool(rules.get("prioritize_missing")),
         )
         if len(entries) >= card_count:
@@ -4380,17 +4436,7 @@ def open_pack_product(
             token.consumed_at = datetime.utcnow()
     elif profile and not prepaid:
         profile.vault_credits -= price
-    # A pack reveal must use the same prepared face and mask contract as the
-    # collection. Preparation happens before the transaction is committed, and
-    # static R+ generation failures abort the reveal instead of publishing a
-    # silently flat card. The helper reloads the authoritative ORM state before
-    # serializing, preventing a pre-mask snapshot from crossing this boundary.
-    try:
-        for card, _, _ in reveal_meta:
-            authoritative, _diagnostics = prepare_card_face_for_reveal(db, card)
-    except ValueError:
-        db.rollback()
-        raise
+    # Faces were prepared while picking (see _pick_preparable_entry).
 
     if commit:
         db.commit()

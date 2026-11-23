@@ -1162,3 +1162,5 @@
   background: linear-gradient(115deg, #9ff3ff, #d9b8ff 40%, #ffd6f0 60%, #a8ffd9);
 }
 @container (max-width: 210px) { .tcg-v2-traits { display: none; } }
+
+:root[data-tcg-traits="hidden"] .tcg-v2-traits-frame { display: none; }

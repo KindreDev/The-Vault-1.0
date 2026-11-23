@@ -9,6 +9,9 @@ import { getSavedVideoVolume, saveVideoVolume } from '../lib/videoVolume'
 import { getSavedVideoLoop, saveVideoLoop, useVideoLoop } from '../lib/videoLoop'
 import { hasNativeVideoBridge, isNativeVideoSource } from '../lib/nativeVideo'
 import VaultVideo from './VaultVideo'
+import ScriptHeatmap from './funscripts/ScriptHeatmap'
+import ScriptVariantPicker from './funscripts/ScriptVariantPicker'
+import { computeHeatmap } from '../lib/scriptHeatmap'
 import { suspendVideoPreviews } from '../lib/videoPreview'
 
 function fmtTime(s) {
@@ -39,92 +42,43 @@ function axisIdsOf(data) {
   return data.actions?.length ? ['L0'] : []
 }
 
-function FunscriptWaveform({ actions, duration, currentTime }) {
+// Compact funscript readout next to the controls. Uses the server's numbers
+// (EroScripts peak count, average and max speed) so the player agrees with
+// the Funscripts library; an unsaved dropped script only shows its length.
+function FunscriptStatsPill({ funscript, duration }) {
   const t = useT()
-  if (!actions?.length || !duration) return null
-
-  const pts = actions.map(a => {
-    const x = ((a.at / 1000) / duration) * 100
-    const y = 100 - a.pos  // invert: pos 100% → top of strip
-    return `${x.toFixed(2)},${y.toFixed(2)}`
-  })
-
-  const filled = ['0,100', ...pts, '100,100'].join(' ')
-  const line   = pts.join(' ')
-  const pct    = Math.min(100, (currentTime / duration) * 100)
-
-  return (
-    <div className="relative mb-1.5 rounded overflow-hidden" style={{ height: 30 }}>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
-        <polygon points={filled} fill="color-mix(in srgb, var(--accent) 20%, transparent)" />
-        <polyline points={line} fill="none" stroke="color-mix(in srgb, var(--accent) 65%, transparent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-        <rect x="0" y="0" width={pct} height="100" fill="rgba(0,0,0,0.32)" />
-        <line x1={pct} y1="0" x2={pct} y2="100" stroke="rgba(239,159,39,0.85)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-      </svg>
-    </div>
-  )
-}
-
-// Compact funscript live-stats readout shown next to the waveform when a
-// script is loaded. Computes strokes, strokes/min, avg & peak speed, and
-// timeline coverage from the raw action list — dense player-HUD styling
-// (~12px) to match the surrounding chrome, not the 16px body-text minimum.
-function FunscriptStatsPill({ actions, duration }) {
-  const t = useT()
-  if (!actions?.length) return null
-  const count = actions.length
-  const lastAt = actions[actions.length - 1]?.at ?? 0
+  if (!funscript?.actions?.length) return null
+  const stats = funscript.stats
+  const lastAt = funscript.actions[funscript.actions.length - 1]?.at ?? 0
   const coveragePct = duration ? Math.min(100, Math.round(((lastAt / 1000) / duration) * 100)) : null
-  const spm = duration ? Math.round(count / (duration / 60)) : null
-
-  // Per-interval speed in pos-units/sec between consecutive actions.
-  // Intervals with non-positive time delta are skipped (bad/duplicate timestamps).
-  let avgSpeed = null
-  let peakSpeed = null
-  if (count >= 2) {
-    let total = 0, n = 0, peak = 0
-    for (let i = 1; i < actions.length; i++) {
-      const a = actions[i - 1], b = actions[i]
-      const dtSec = (b.at - a.at) / 1000
-      if (dtSec <= 0) continue
-      const speed = Math.abs(b.pos - a.pos) / dtSec
-      total += speed
-      n += 1
-      if (speed > peak) peak = speed
-    }
-    if (n > 0) {
-      avgSpeed = Math.round(total / n)
-      peakSpeed = Math.round(peak)
-    }
-  }
-
-  const stats = [
-    `${count.toLocaleString()} ${count === 1 ? 'stroke' : 'strokes'}`,
-    spm !== null ? `${spm} SPM` : null,
-    avgSpeed !== null ? `avg ${avgSpeed}` : null,
-    peakSpeed !== null ? `peak ${peakSpeed}` : null,
-    coveragePct !== null ? `${coveragePct}%` : null,
-  ].filter(Boolean)
-
+  const parts = stats
+    ? [
+        t('{count} actions', { count: Math.round(stats.action_count || 0).toLocaleString() }),
+        stats.avg_speed ? t('avg {speed}', { speed: Math.round(stats.avg_speed) }) : null,
+        stats.max_speed ? t('max {speed}', { speed: Math.round(stats.max_speed) }) : null,
+      ]
+    : [t('{count} points', { count: funscript.actions.length.toLocaleString() })]
+  if (coveragePct !== null && coveragePct < 98) parts.push(t('covers {percent}%', { percent: coveragePct }))
   return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full flex-shrink-0 flex-wrap"
+          title={t('EroScripts-style numbers: peak-to-peak actions, average and max position speed')}
           style={{
             fontSize: 16, fontWeight: 600, color: 'color-mix(in srgb, var(--accent) 85%, white)',
             background: 'color-mix(in srgb, var(--accent) 16%, transparent)',
             border: '0.5px solid color-mix(in srgb, var(--accent) 35%, transparent)',
           }}>
-      <Zap size={10} fill="currentColor" /><LocalizedText text={"FS ·"} before=" " after=" " />{stats.join(' · ')}
+      <Zap size={10} fill="currentColor" />{parts.filter(Boolean).join(' · ')}
     </span>
   )
 }
 
-// Sync-offset nudge: shift funscript timing relative to the video (±2000ms,
-// 50ms steps). Persisted per-video in localStorage; in-memory only when no
-// imageId (e.g. an unsaved "play once" override script).
+// Sync-offset nudge: shift funscript timing relative to the video (±10 s,
+// 50 ms steps). Saved per video in the database; in-memory only when there
+// is no imageId (e.g. an unsaved "play once" override script).
 function FunscriptOffsetControl({ offsetMs, onChange }) {
   const t = useT()
   const step = 50
-  const clamp = (v) => Math.max(-2000, Math.min(2000, v))
+  const clamp = (v) => Math.max(-10000, Math.min(10000, v))
   return (
     <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full flex-shrink-0"
          style={{
@@ -210,6 +164,10 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
   const [droppedScript, setDroppedScript] = useState(null) // { name, content, parsed } awaiting confirm
   const [linking,      setLinking]      = useState(false)
   const [funscriptOffsetMs, setFunscriptOffsetMs] = useState(0)
+  const [scriptRevision, setScriptRevision] = useState(0)
+  const [scriptOptions, setScriptOptions] = useState([])
+  const [switchingScript, setSwitchingScript] = useState(false)
+  const offsetSaveTimer = useRef(null)
   const dragDepth = useRef(0)
 
   const deviceStatus    = useDeviceStore(s => s.status)
@@ -324,18 +282,61 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
   }, [])
 
   useEffect(() => {
+    let cancelled = false
     const apply = (data) => {
-      setFunscript(data?.actions ? data : null)
+      if (cancelled) return
+      const loaded = data?.actions ? { ...data, heatmap: data.heatmap || computeHeatmap(data.actions) } : null
+      setFunscript(loaded)
       setDetectedAxes(axisIdsOf(data))
+      if (loaded && imageId && !overrideFunscript) {
+        let offset = Number(loaded.offset_ms) || 0
+        // One-time move of an offset saved by older versions in this browser.
+        try {
+          const legacy = localStorage.getItem(`vault_fs_offset_${imageId}`)
+          if (legacy !== null) {
+            if (!offset && parseInt(legacy, 10)) {
+              offset = parseInt(legacy, 10)
+              imagesApi.setFunscriptOffset(imageId, offset).catch(() => {})
+            }
+            localStorage.removeItem(`vault_fs_offset_${imageId}`)
+          }
+        } catch {}
+        setFunscriptOffsetMs(offset)
+        deviceService.setFunscriptOffset(offset)
+      }
     }
-    if (overrideFunscript?.actions) { apply(overrideFunscript); return }
-    if (!imageId || !funscriptPath) { apply(null); return }
-    fetch(`/api/images/${imageId}/funscript`)
-      .then(r => r.ok ? r.json() : null)
-      .then(apply)
+    if (overrideFunscript?.actions) { apply(overrideFunscript); return () => { cancelled = true } }
+    if (!imageId || !funscriptPath) { apply(null); return () => { cancelled = true } }
+    imagesApi.getFunscript(imageId)
+      .then(r => apply(r.data))
       .catch(() => apply(null))
-    return () => setDetectedAxes([])
-  }, [imageId, funscriptPath, overrideFunscript])
+    return () => { cancelled = true; setDetectedAxes([]) }
+  }, [imageId, funscriptPath, overrideFunscript, scriptRevision])
+
+  // Every script this video can play (Main, variants, library picks).
+  useEffect(() => {
+    let cancelled = false
+    if (!imageId || !funscriptPath) { setScriptOptions([]); return undefined }
+    imagesApi.listFunscripts(imageId)
+      .then(r => { if (!cancelled) setScriptOptions(Array.isArray(r.data) ? r.data : []) })
+      .catch(() => { if (!cancelled) setScriptOptions([]) })
+    return () => { cancelled = true }
+  }, [imageId, funscriptPath, scriptRevision])
+
+  const pickScript = useCallback(async (script) => {
+    if (!imageId) return
+    setSwitchingScript(true)
+    try {
+      await imagesApi.setActiveFunscript(imageId, { funscript_id: script.funscript_id })
+      setScriptRevision(value => value + 1)
+      onFunscriptChange?.()
+      toast.success(t('Now playing {name}', { name: script.label === 'Main' ? t('Main script') : script.label }))
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || t('Could not switch script'))
+    } finally {
+      setSwitchingScript(false)
+    }
+  }, [imageId, onFunscriptChange, t])
 
   useEffect(() => {
     if (!funscript || !videoRef.current || !deviceSync) return
@@ -350,29 +351,27 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
     }
   }, [funscript, deviceSync])
 
-  // Sync-offset persistence: keyed per-video by imageId. When imageId is null
-  // (an unsaved/override script with no linked image), the offset lives in
-  // memory only for the duration of this mount and resets on next load.
+  // Sync offset: loaded with the script (saved per video in the database).
+  // A new video starts from 0 until its script arrives; an unsaved override
+  // script keeps its offset in memory only.
   useEffect(() => {
-    if (!imageId) { setFunscriptOffsetMs(0); deviceService.setFunscriptOffset(0); return }
-    let stored = 0
-    try {
-      const raw = localStorage.getItem(`vault_fs_offset_${imageId}`)
-      if (raw !== null) stored = parseInt(raw, 10) || 0
-    } catch {}
-    setFunscriptOffsetMs(stored)
-    deviceService.setFunscriptOffset(stored)
+    setFunscriptOffsetMs(0)
+    deviceService.setFunscriptOffset(0)
     // Only the video changes the stored offset. Re-running on every render
-    // (as a `t` dependency did) re-sent it ~4×/s and restarted the Handy stream.
+    // re-sent it ~4×/s and restarted the Handy stream.
   }, [imageId])
 
   const handleOffsetChange = useCallback((ms) => {
     setFunscriptOffsetMs(ms)
-    if (imageId) {
-      try { localStorage.setItem(`vault_fs_offset_${imageId}`, String(ms)) } catch {}
-    }
     deviceService.setFunscriptOffset(ms)
-  }, [imageId])
+    if (imageId && !overrideFunscript) {
+      clearTimeout(offsetSaveTimer.current)
+      offsetSaveTimer.current = setTimeout(() => {
+        imagesApi.setFunscriptOffset(imageId, ms).catch(() => toast.error(t('Could not save the sync offset')))
+      }, 500)
+    }
+  }, [imageId, overrideFunscript, t])
+  useEffect(() => () => clearTimeout(offsetSaveTimer.current), [])
 
   const toggleScriptSync = useCallback(() => {
     if (!scriptSynced) {
@@ -403,6 +402,15 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
   const handlePause = useCallback(() => {
     setPlaying(false)
     deviceService.onVideoPause()
+  }, [])
+
+  const seekTo = useCallback((seconds) => {
+    const v = videoRef.current
+    if (!v) return
+    const dur = v.duration
+    if (!dur || isNaN(dur)) return
+    v.currentTime = Math.max(0, Math.min(dur - 0.05, seconds))
+    deviceService.onVideoSeek()
   }, [])
 
   const seek = useCallback((delta) => {
@@ -554,7 +562,8 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
     setLinking(true)
     try {
       await imagesApi.linkFunscript(imageId, droppedScript.content)
-      applyScriptLocally(droppedScript.parsed)
+      applyScriptLocally({ ...droppedScript.parsed, heatmap: computeHeatmap(droppedScript.parsed.actions) })
+      setScriptRevision(value => value + 1)
       toast.success(t('Funscript linked to this video'))
       setDroppedScript(null)
       onFunscriptChange?.()
@@ -595,13 +604,13 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
                 {droppedScript.name}
               </span>
             </div>
-            <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.5)', lineHeight: 1.45 }}><LocalizedText text={"Link this script to the video permanently? It will be saved next to the video"} before=" " after=" " />{funscriptPath ? ' and replace the current script.' : '.'}
+            <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.5)', lineHeight: 1.45 }}><LocalizedText text={"Link this script to the video permanently? It becomes this video's active script and is saved in your script repository (or next to the video when none is set)."} before=" " after=" " />
             </div>
             <button onMouseDown={linkDroppedScript} disabled={linking}
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-[10px] cursor-pointer disabled:opacity-50"
                     style={{ background: 'var(--accent)', color: '#fff', fontSize: 16, fontWeight: 600 }}>
               {linking ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} />}<LocalizedText text={"Link permanently"} before=" " after=" " /></button>
-            <button onMouseDown={() => { applyScriptLocally(droppedScript.parsed); setDroppedScript(null) }}
+            <button onMouseDown={() => { applyScriptLocally({ ...droppedScript.parsed, heatmap: computeHeatmap(droppedScript.parsed.actions) }); setDroppedScript(null) }}
                     className="w-full py-2.5 rounded-[10px] cursor-pointer"
                     style={{ background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.75)', fontSize: 16 }}><LocalizedText text={"Just play once (don't save)"} before=" " after=" " /></button>
             <button onMouseDown={() => setDroppedScript(null)}
@@ -705,8 +714,8 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
                {/* The waveform is a time axis, so it must span exactly the same
                    width as the seek bar below it — anything sharing this row
                    shrinks it and the peaks stop lining up with the timeline. */}
-               <div className="mb-1">
-                 <FunscriptWaveform actions={funscript.actions} duration={duration} currentTime={time} />
+               <div className="mb-1.5">
+                 <ScriptHeatmap heatmap={funscript.heatmap} actions={funscript.axes?.L0 || funscript.actions} duration={duration} currentTime={time} onSeek={seekTo} height={36} rounded={5} />
                </div>
              </>
            )}
@@ -760,7 +769,10 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
                  </button>
                )}
                {funscript && (
-                 <FunscriptStatsPill actions={funscript.actions} duration={duration} />
+                 <FunscriptStatsPill funscript={funscript} duration={duration} />
+               )}
+               {funscript && !overrideFunscript && (
+                 <ScriptVariantPicker scripts={scriptOptions} onPick={pickScript} busy={switchingScript} />
                )}
                {funscript && localAxes.length > 1 && (
                  <div className="flex items-center gap-1.5 flex-wrap">

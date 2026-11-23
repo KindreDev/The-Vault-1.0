@@ -17,6 +17,7 @@ import {
   StatsModalShell, LoadingBody, Panel, Stat, TagChip,
   fmtDuration, fmtDate, num,
 } from './StatsKit'
+import HonoursPanel from './HonoursPanel'
 
 export default function MediaStatsModal({ imageId, onClose }) {
   const t = useT()
@@ -118,6 +119,10 @@ export default function MediaStatsModal({ imageId, onClose }) {
               </div>
             </div>
           </div>
+
+          <HonoursPanel crowns={d.crowns}
+                        subtitle="Hall of Fame periods this file has topped — each one minted a card that can never be won again"
+                        beatTitle="How many files it beat that period" />
 
           <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
 

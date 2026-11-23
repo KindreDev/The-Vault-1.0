@@ -1391,7 +1391,12 @@ def prepare_acquired_visual(db: Session, card: Card) -> bool:
         # serialization; their expensive mask remains background work.
         db.flush()
         return True
-    except Exception:
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning(
+            "Card %s (%s) face preparation failed: %s: %s",
+            card.id, card_type, type(exc).__name__, exc,
+        )
         return card_type == "image"
 
 

@@ -733,6 +733,8 @@ def _rename_folder(db: Session, g: Gallery, new_name: str):
         if img.funscript_path and (img.funscript_path == old_path or img.funscript_path.startswith(old_path + os.sep) or img.funscript_path.startswith(old_path + '/')):
             img.funscript_path = new_path + img.funscript_path[len(old_path):]
 
+    from services.funscripts import repath_prefix
+    repath_prefix(db, old_path, new_path)
     g.name = new_name
     g.folder_path = new_path
     return True

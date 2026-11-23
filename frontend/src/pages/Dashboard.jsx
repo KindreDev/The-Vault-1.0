@@ -29,6 +29,7 @@ import toast from 'react-hot-toast'
 import { creatorTypeColors, RARITY_COLORS } from '../lib/entityColors'
 
 import ModalLayer from '../components/ModalLayer'
+import VideoDurationBadge from '../components/VideoDurationBadge'
 // ── Animated numeric stat value ───────────────────────────────────────────────
 // Counts up from 0 when the target value first arrives (data load).
 // Falls back to raw display for non-numeric or string values.
@@ -153,7 +154,7 @@ function CreatorHofCard({ creator, onClick, avatarBust }) {
 }
 
 // ── Portrait card ─────────────────────────────────────────────────────────────
-function PortraitCard({ imgSrc, title, sub, onClick, onContextMenu, fallbackIcon, videoId }) {
+function PortraitCard({ imgSrc, title, sub, onClick, onContextMenu, fallbackIcon, videoId, duration }) {
   const [failed, setFailed] = useState(false)
   const [hovered, setHovered] = useState(false)
   return (
@@ -173,14 +174,7 @@ function PortraitCard({ imgSrc, title, sub, onClick, onContextMenu, fallbackIcon
         }
         {/* Videos play a live muted preview while hovered */}
         {videoId && <HoverVideoPreview imageId={videoId} hovered={hovered} />}
-        {videoId && !hovered && !failed && imgSrc && (
-          <div className="absolute inset-0 flex items-center justify-center" style={{ zIndex: 1 }}>
-            <div className="w-9 h-9 rounded-full flex items-center justify-center"
-                 style={{ background: 'rgba(0,0,0,0.55)', border: '0.5px solid rgba(255,255,255,0.2)' }}>
-              <Play size={13} fill="white" style={{ color: 'white', marginLeft: 1 }} />
-            </div>
-          </div>
-        )}
+        {videoId && !hovered && <VideoDurationBadge seconds={duration} />}
       </div>
       <div className="p-2 flex-shrink-0">
         <div className="text-[15px] font-medium text-[rgba(255,255,255,0.85)] truncate">{title}</div>
@@ -790,7 +784,7 @@ function RandomDiscovery({ galleries, images, videos, creators, onContextMenu, c
         {items.slice(0, cardLimit).map(item => {
           if (tab === 'foryou') {
             return <PortraitCard key={item.id} imgSrc={`/api/images/${item.id}/thumb`} title={item.filename}
-                      sub={item.gallery_name} videoId={item.is_video ? item.id : undefined}
+                      sub={item.gallery_name} videoId={item.is_video ? item.id : undefined} duration={item.duration}
                       onClick={() => navigate(`/galleries/${item.gallery_id}?openImage=${item.id}`)}
                       onContextMenu={(e) => onContextMenu?.(e, item, item.is_video ? 'video' : 'image')} />
           }
@@ -813,7 +807,7 @@ function RandomDiscovery({ galleries, images, videos, creators, onContextMenu, c
           }
           if (tab === 'videos') {
             return <PortraitCard key={item.id} imgSrc={`/api/images/${item.id}/thumb`} title={item.filename}
-                      sub={item.gallery_name} videoId={item.id}
+                      sub={item.gallery_name} videoId={item.id} duration={item.duration}
                       onClick={() => navigate(`/galleries/${item.gallery_id}?openImage=${item.id}`)}
                       onContextMenu={(e) => onContextMenu?.(e, item, 'video')}
                       fallbackIcon={<Play size={28} style={{ color: 'rgba(255,255,255,0.1)' }} />} />

@@ -475,6 +475,33 @@ def crowns_for_creator(db: Session, creator_id: int) -> dict:
     }
 
 
+def category_awards_for(db: Session, category: str, winner_id: int) -> dict:
+    """A gallery's or file's honours board — same shape as crowns_for_creator,
+    so the stats modals can share one panel."""
+    rows = (db.query(HofCategoryAward)
+              .filter(HofCategoryAward.category_type == category,
+                      HofCategoryAward.winner_id == winner_id)
+              .order_by(HofCategoryAward.won_at.desc()).all())
+
+    counts = {"day": 0, "week": 0, "month": 0}
+    for r in rows:
+        counts[r.period_type] = counts.get(r.period_type, 0) + 1
+
+    return {
+        "total": len(rows),
+        "counts": counts,
+        "first_won": rows[-1].won_at.isoformat() if rows else None,
+        "last_won":  rows[0].won_at.isoformat() if rows else None,
+        "crowns": [{
+            "id": r.id, "period_type": r.period_type, "period_key": r.period_key,
+            "won_at": r.won_at.isoformat() if r.won_at else None,
+            "score": r.score, "field_size": r.field_size,
+            "image_id": r.image_id, "card_id": r.card_id,
+            "tier": HOF_CROWN_BASELINE_RARITY.get(r.period_type, "epic"),
+        } for r in rows[:60]],
+    }
+
+
 def crown_counts_bulk(db: Session, creator_ids: list) -> dict:
     """{creator_id: total_crowns} — for badging Hall of Fame rows without n+1."""
     if not creator_ids:
@@ -483,6 +510,17 @@ def crown_counts_bulk(db: Session, creator_ids: list) -> dict:
               .filter(HofCrown.creator_id.in_(creator_ids))
               .group_by(HofCrown.creator_id).all())
     return {int(cid): int(n) for cid, n in rows}
+
+
+def category_award_counts_bulk(db: Session, category: str, winner_ids: list) -> dict:
+    """{winner_id: total_category_awards} — crown badges for media/gallery HoF rows."""
+    if not winner_ids:
+        return {}
+    rows = (db.query(HofCategoryAward.winner_id, func.count(HofCategoryAward.id))
+              .filter(HofCategoryAward.category_type == category,
+                      HofCategoryAward.winner_id.in_(winner_ids))
+              .group_by(HofCategoryAward.winner_id).all())
+    return {int(wid): int(n) for wid, n in rows}
 
 
 def recent_crowns(db: Session, limit: int = 20) -> list:

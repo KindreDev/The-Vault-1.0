@@ -93,6 +93,10 @@ a = Analysis(
     binaries=[],
     datas=_datas,
     hiddenimports=[
+        # ── T-Code output worker (vault.exe --serial-worker) ─────────────────
+        'services.serial_worker',
+        'services.serial_process',
+        'multiprocessing.connection',
         # ── Uvicorn ──────────────────────────────────────────────────────────
         # Uvicorn loads these dynamically; PyInstaller misses them by default.
         'uvicorn.logging',

@@ -16,6 +16,21 @@ import './TCGV2CardFace.css'
 // favorite tags (gold), your type (pink), rare in your library (foil).
 const TRAIT_FACES = new Set(['scene', 'cosplay', 'gallery', 'collab'])
 
+// The trait labels can be hidden everywhere (they can cover a face). The choice
+// is kept per browser and applied as a flag on <html>, so every card follows.
+const TRAITS_KEY = 'vault.tcg.hideTraits'
+function applyTraitsHidden(hidden) {
+  if (typeof document !== 'undefined') document.documentElement.dataset.tcgTraits = hidden ? 'hidden' : 'shown'
+}
+export function readTraitsHidden() {
+  try { return localStorage.getItem(TRAITS_KEY) === '1' } catch { return false }
+}
+export function writeTraitsHidden(hidden) {
+  try { localStorage.setItem(TRAITS_KEY, hidden ? '1' : '0') } catch { /* private window */ }
+  applyTraitsHidden(hidden)
+}
+applyTraitsHidden(readTraitsHidden())
+
 function TraitStrip({ traits }) {
   return <div className="tcg-v2-traits-frame" aria-hidden="true">
     <div className="tcg-v2-traits">

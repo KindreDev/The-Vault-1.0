@@ -1,0 +1,109 @@
+/* ── Funscripts library rework: video context, heatmaps, repair, playlists ── */
+.fs-row-play { display:flex; flex-direction:column; align-items:center; gap:6px; }
+.fs-queue-add { width:30px; height:26px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:1px solid rgba(255,255,255,.12); border-radius:7px; color:rgba(255,255,255,.55); background:rgba(255,255,255,.03); cursor:pointer; }
+.fs-queue-add:hover { color:var(--c-accent-text); border-color:var(--c-accent-line); background:var(--c-accent-fill); }
+.fs-play-button:disabled,.fs-queue-add:disabled { opacity:.3; cursor:not-allowed; }
+.fs-script-identity { display:flex; align-items:center; gap:10px; min-width:0; }
+.fs-script-text { min-width:0; flex:1; }
+.fs-video-thumb { flex:0 0 auto; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:7px; background:rgba(255,255,255,.05); color:rgba(255,255,255,.3); border:1px solid rgba(255,255,255,.08); }
+.fs-video-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+.fs-video-thumb-row { width:72px; height:42px; }
+.fs-video-thumb-large { width:112px; height:64px; border-radius:9px; }
+.fs-row-heatmap { margin-top:8px; }
+.fs-inspector-heatmap { margin-top:4px; }
+.fs-script-row.is-missing { opacity:.62; }
+.fs-list-head .fs-sort-heading { display:inline-flex; align-items:center; gap:4px; padding:0; border:0; background:none; color:inherit; font:inherit; font-size:16px; cursor:pointer; white-space:nowrap; }
+.fs-list-head .fs-sort-heading:hover,.fs-list-head .fs-sort-heading.is-active { color:var(--c-accent-text); }
+.fs-tab-count { margin-left:4px; padding:0 7px; border-radius:10px; font-weight:500; font-size:16px; background:rgba(255,255,255,.08); color:rgba(255,255,255,.7); }
+.fs-tabs { flex-wrap:wrap; }
+.fs-tab-note { padding:10px 16px; color:rgba(255,255,255,.55); font-size:16px; border-bottom:1px solid rgba(255,255,255,.08); }
+.fs-clear-filters { flex:0 0 auto; min-height:40px; padding:0 14px; border:1px solid rgba(255,255,255,.14); border-radius:20px; color:rgba(255,255,255,.7); background:none; font-size:16px; cursor:pointer; }
+.fs-clear-filters:hover { color:var(--c-accent-text); border-color:var(--c-accent-line); }
+.fs-dropdown.is-active .fs-dropdown-button { color:var(--c-accent-text); border-color:var(--c-accent-line); background:var(--c-accent-fill); }
+.fs-meta-tag { display:inline-flex; align-items:center; min-height:28px; padding:0 9px; border-radius:15px; border:1px dashed rgba(255,255,255,.22); color:rgba(255,255,255,.62); font-size:16px; }
+.fs-page .fs-inspector { max-height:calc(100vh - 32px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.fs-inspector-alert { margin:10px 0; padding:11px; border:1px solid rgba(232,79,85,.45); border-radius:10px; background:rgba(232,79,85,.08); color:rgba(255,255,255,.75); font-size:16px; line-height:1.4; }
+.fs-inspector-alert p { margin:0 0 10px; }
+.fs-play-with-video { width:100%; margin-top:8px; }
+.fs-linked-video { display:flex; align-items:center; gap:10px; margin-top:10px; min-width:0; }
+.fs-linked-text { min-width:0; display:flex; flex-direction:column; gap:3px; }
+.fs-linked-text b { color:rgba(255,255,255,.85); font-weight:600; font-size:16px; overflow-wrap:anywhere; }
+.fs-linked-text small { color:rgba(255,255,255,.45); font-size:16px; }
+.fs-link-warn { color:#f0c77b !important; }
+.fs-link-actions { display:flex; gap:8px; margin-top:10px; }
+.fs-link-actions .fs-secondary-action { flex:1; min-height:38px; }
+.fs-secondary-action:disabled,.fs-primary-action:disabled { opacity:.4; cursor:not-allowed; }
+.fs-link-panel { margin-top:10px; padding:10px; border:1px solid var(--c-accent-line); border-radius:11px; background:color-mix(in srgb, var(--c-surface, #1b1e21) 92%, black); animation:fs-popover-in .16s ease-out both; }
+.fs-link-head { display:flex; align-items:center; justify-content:space-between; color:var(--c-accent-text); font-size:16px; }
+.fs-link-head strong { display:inline-flex; align-items:center; gap:6px; font-weight:600; }
+.fs-link-search { display:flex; align-items:center; gap:8px; margin-top:9px; padding:0 10px; height:38px; border:1px solid rgba(255,255,255,.15); border-radius:9px; color:rgba(255,255,255,.5); background:rgba(0,0,0,.25); }
+.fs-link-search input { flex:1; min-width:0; border:0; outline:0; background:none; color:#fff; font-size:16px; }
+.fs-link-hint { margin:9px 2px 5px; color:rgba(255,255,255,.42); font-size:16px; }
+.fs-link-list { display:flex; flex-direction:column; gap:4px; max-height:300px; overflow-y:auto; overscroll-behavior:contain; }
+.fs-link-option { display:flex; align-items:center; gap:9px; padding:6px; border:1px solid transparent; border-radius:8px; background:none; color:rgba(255,255,255,.8); text-align:left; cursor:pointer; }
+.fs-link-option:hover { border-color:var(--c-accent-line); background:var(--c-accent-fill); }
+.fs-link-option:disabled { opacity:.5; cursor:wait; }
+.fs-link-thumb { flex:0 0 64px; height:38px; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:6px; background:rgba(255,255,255,.05); color:rgba(255,255,255,.3); }
+.fs-link-thumb img { width:100%; height:100%; object-fit:cover; }
+.fs-link-text { min-width:0; display:flex; flex-direction:column; gap:2px; }
+.fs-link-text b { font-weight:600; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fs-link-text small { color:rgba(255,255,255,.45); font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fs-link-empty { padding:16px 6px; color:rgba(255,255,255,.45); font-size:16px; text-align:center; }
+.fs-dup-row { width:100%; display:flex; flex-direction:column; gap:2px; margin-top:8px; padding:8px 10px; border:1px solid rgba(255,255,255,.1); border-radius:8px; background:rgba(255,255,255,.02); color:rgba(255,255,255,.8); text-align:left; cursor:pointer; }
+.fs-dup-row:hover { border-color:var(--c-accent-line); }
+.fs-dup-row b { font-size:16px; font-weight:600; }
+.fs-dup-row small { color:rgba(255,255,255,.42); font-size:16px; overflow-wrap:anywhere; }
+.fs-source-block label { display:flex; align-items:center; gap:6px; }
+.fs-meta-block { margin-top:16px; padding-top:13px; border-top:1px solid rgba(255,255,255,.09); display:flex; flex-direction:column; gap:10px; }
+.fs-meta-block small { color:rgba(255,255,255,.43); font-size:16px; }
+.fs-meta-block p { margin:3px 0 0; color:rgba(255,255,255,.78); font-size:16px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; }
+.fs-meta-links { display:flex; flex-wrap:wrap; gap:8px; }
+.fs-meta-links a { display:inline-flex; align-items:center; gap:5px; padding:6px 10px; border:1px solid var(--c-accent-line); border-radius:16px; color:var(--c-accent-text); background:var(--c-accent-fill); font-size:16px; text-decoration:none; }
+.fs-notes { display:flex; flex-direction:column; gap:6px; margin-top:16px; padding-top:13px; border-top:1px solid rgba(255,255,255,.09); color:rgba(255,255,255,.43); font-size:16px; }
+.fs-notes textarea { width:100%; resize:vertical; min-height:70px; padding:9px 10px; border:1px solid rgba(255,255,255,.14); border-radius:9px; outline:0; color:rgba(255,255,255,.88); background:rgba(0,0,0,.24); font:inherit; font-size:16px; line-height:1.4; }
+.fs-notes textarea:focus { border-color:var(--c-accent-line); }
+.fs-file-path { margin-top:12px; color:rgba(255,255,255,.32); font-size:16px; overflow-wrap:anywhere; }
+.fs-playlist-head-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.fs-playlist-view-head button.is-primary { border-color:#00b6a5; color:#d8fff4; background:rgba(0,182,165,.22); }
+.fs-playlist-entry { display:grid; grid-template-columns:34px minmax(0,1fr); align-items:center; }
+.fs-playlist-entry.is-dragging { opacity:.45; }
+.fs-playlist-entry.is-drop-target { box-shadow:inset 0 2px var(--c-accent); }
+.fs-playlist-order { display:flex; flex-direction:column; align-items:center; gap:3px; padding-left:6px; color:rgba(255,255,255,.35); }
+.fs-playlist-order .fs-grip { cursor:grab; }
+.fs-playlist-order button { width:24px; height:22px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:1px solid rgba(255,255,255,.1); border-radius:5px; color:rgba(255,255,255,.55); background:none; cursor:pointer; }
+.fs-playlist-order button:disabled { opacity:.2; cursor:not-allowed; }
+.fs-playlist-view .fs-list-head { padding-left:44px; }
+.fs-queue-item.is-current .fs-queue-title { color:var(--c-accent-text); font-weight:600; }
+.fs-queue-item.is-dragging { opacity:.45; }
+.fs-queue-item.is-drop-target { box-shadow:inset 0 2px var(--c-accent); }
+.fs-playlist-picker-new span { color:var(--c-accent-text); }
+
+/* Row layout: identity + metrics on top, a full-width heatmap underneath. */
+.fs-page .fs-list-head,
+.fs-page .fs-script-row { grid-template-columns:42px minmax(160px,1fr) 60px 62px 70px 70px minmax(100px,.7fr) 28px; column-gap:10px; }
+.fs-page .fs-list-head { padding-left:10px; }
+.fs-page .fs-list-head span:first-child { display:block; visibility:hidden; }
+.fs-row-play .fs-heart { padding:2px; }
+.fs-page .fs-script-row { min-height:0; row-gap:8px; padding:12px 10px; align-items:center; }
+.fs-page .fs-script-row > .fs-row-play { grid-row:1 / span 2; }
+.fs-page .fs-script-row .fs-heart { display:inline-flex; }
+.fs-page .fs-script-row > .fs-script-summary { grid-column:2; }
+.fs-page .fs-script-row > .fs-row-heatmap { grid-column:2 / -1; grid-row:2; margin-top:0; }
+.fs-page .fs-row-inline-anchor { grid-column:2 / -1; }
+.fs-page .fs-script-title { font-size:17px; }
+.fs-toolbar-top { flex-wrap:wrap; gap:10px; }
+.fs-toolbar-top .fs-tabs { order:-1; flex:1 1 100%; }
+.fs-toolbar-top .fs-search { flex:1 1 220px; width:auto; max-width:none; }
+@media (max-width:1200px) {
+  .fs-page .fs-list-head,
+  .fs-page .fs-script-row { grid-template-columns:40px minmax(160px,1fr) 58px 60px 66px 66px minmax(90px,.6fr) 26px; }
+}
+@media (max-width:850px) {
+  .fs-page .fs-list-head { display:none; }
+  .fs-page .fs-script-row { grid-template-columns:40px minmax(0,1fr) 62px 28px; }
+  .fs-page .fs-script-row > .fs-metric ~ .fs-metric,
+  .fs-page .fs-script-row > .fs-row-labels { display:none; }
+  .fs-page .fs-script-row > .fs-script-summary { grid-column:2; }
+  .fs-page .fs-script-row .fs-more { grid-column:auto; grid-row:auto; }
+  .fs-video-thumb-row { width:56px; height:34px; }
+}

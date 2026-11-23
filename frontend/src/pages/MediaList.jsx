@@ -29,6 +29,7 @@ import { TagPanel, CreatorPanel } from '../components/ViewerPanel'
 import { useAllCreators } from '../hooks/useAllCreators'
 import TagFilterInput from '../components/TagFilterInput'
 import InlineVideoPlayer from '../components/InlineVideoPlayer'
+import VideoScriptPanel from '../components/funscripts/VideoScriptPanel'
 import useVideoPreparation from '../hooks/useVideoPreparation'
 import SlideshowControls, { isTimedMedia } from '../components/viewer/SlideshowControls'
 import DeviceControls from '../components/DeviceControls'
@@ -95,7 +96,6 @@ export function ImageViewer({ images, startIdx, onClose }) {
   const filmstripTimer    = useRef(null)
   const isFullscreenRef   = useRef(false)
   const videoPlayerRef    = useRef(null)
-  const funscriptInputRef = useRef(null)
   const notesSaveTimerRef = useRef(null)
   const addXpToast = useVaultStore(s => s.addXpToast)
   const registerVisible   = useVaultStore(s => s.registerVisible)
@@ -599,61 +599,9 @@ export function ImageViewer({ images, startIdx, onClose }) {
           </div>
         )}
 
-        {/* Funscript loader — videos only */}
+        {/* Funscript: active script, variants, library pick, load/unlink */}
         {image.is_video && (
-          <div className="p-3" style={{ borderBottom: '0.5px solid rgba(255,255,255,0.07)' }}>
-            <div className="text-[12px] text-[rgba(255,255,255,0.3)] uppercase tracking-widest mb-2">{t('Funscript')}</div>
-            <input ref={funscriptInputRef} type="file" accept=".funscript" className="hidden"
-              onChange={e => {
-                const file = e.target.files?.[0]
-                if (!file) return
-                videoPlayerRef.current?.promptLinkFunscript(file)
-                e.target.value = ''
-              }} />
-            <div className="flex flex-col gap-1.5">
-              {image.funscript_path
-                ? <div className="text-[12px] flex items-center gap-1" style={{ color: 'color-mix(in srgb, var(--c-accent) 70%, transparent)' }}><Zap size={11} /> {t('Script attached')}</div>
-                : <div className="text-[12px] text-[rgba(255,255,255,0.25)]">{t('No script attached')}</div>
-              }
-              <button type="button" onClick={() => funscriptInputRef.current?.click()}
-                className="flex items-center justify-center gap-1.5 w-full py-1.5 rounded-[6px] text-[12px] cursor-pointer"
-                style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.5)', border: '0.5px solid rgba(255,255,255,0.1)' }}>
-                <FolderOpen size={11} /> {t('Load .funscript')}
-              </button>
-              {image.funscript_path && (
-                <div className="flex gap-1.5">
-                  <button type="button" onClick={async () => {
-                      try {
-                        await imagesApi.unlinkFunscript(image.id)
-                        toast.success(t('Funscript unlinked'))
-                        qc.invalidateQueries({ queryKey: ['images-list'] })
-                      } catch (err) {
-                        toast.error(err?.response?.data?.detail || t('Could not unlink funscript'))
-                      }
-                    }}
-                    className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-[6px] text-[12px] cursor-pointer"
-                    style={{ background: 'color-mix(in srgb, var(--c-pink) 14%, transparent)', color: 'var(--c-pink)', border: '0.5px solid color-mix(in srgb, var(--c-pink) 30%, transparent)' }}>
-                    <X size={11} /> {t('Unlink script')}
-                  </button>
-                  <button type="button" onClick={async () => {
-                      if (!window.confirm(t('Delete the funscript file from disk too? This cannot be undone.'))) return
-                      try {
-                        await imagesApi.unlinkFunscript(image.id, true)
-                        toast.success(t('Funscript unlinked and deleted'))
-                        qc.invalidateQueries({ queryKey: ['images-list'] })
-                      } catch (err) {
-                        toast.error(err?.response?.data?.detail || t('Could not unlink funscript'))
-                      }
-                    }}
-                    title={t('Unlink & delete file')}
-                    className="flex items-center justify-center px-2 py-1.5 rounded-[6px] text-[12px] cursor-pointer"
-                    style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.3)', border: '0.5px solid rgba(255,255,255,0.1)' }}>
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+          <VideoScriptPanel image={image} playerRef={videoPlayerRef} invalidateKey={['images-list']} />
         )}
 
         {/* Cum counter */}

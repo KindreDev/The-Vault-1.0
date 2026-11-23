@@ -16,6 +16,8 @@ from database import CONFIG_FILE, DATA_DIR
 import services.gamification as gami
 from services.gallery_deletion import delete_gallery_record, detach_image_references
 from services.media_provenance import apply_generation_provenance_tag
+from services.funscript_files import find_sidecar, relink_after_move
+from services.funscripts import repath as repath_script, repath_prefix as repath_script_prefix
 
 def _natural_sort_key(s: str):
     """Windows-style natural sort: F1, F2 ... F9, F10, F11."""
@@ -501,50 +503,21 @@ def match_funscript_library(db: Session, library_path: str):
             _log(f"Folder does not exist: {library_path}")
             return
 
-        # Build basename → script path map (case-insensitive). First file wins.
-        scripts: dict[str, str] = {}
-        for dirpath, _dirs, files in os.walk(library_path):
-            for fn in files:
-                if os.path.splitext(fn)[1].lower() != ".funscript":
-                    continue
-                if has_unstorable_name(dirpath) or has_unstorable_name(fn):
-                    _log(f"Skipped unreadable name: {_printable(os.path.join(dirpath, fn))}")
-                    continue
-                key = os.path.splitext(fn)[0].lower()
-                full = os.path.join(dirpath, fn)
-                if key in scripts:
-                    _log(f"Duplicate script name '{fn}' — keeping first, skipping {full}")
-                    continue
-                scripts[key] = full
-
-        _log(f"Found {len(scripts)} funscript(s) in library.")
-
-        videos = db.query(Image).filter(Image.is_video == True).all()  # noqa: E712
-        set_scan_state(total=len(videos), message=f"Matching against {len(videos)} videos…")
-
-        fs_tag = None
-        for idx, vid in enumerate(videos):
+        # Unambiguous basename matches only: a name shared by several
+        # scriptless videos (01.mp4 …) is reported, never guessed.
+        from services.funscripts import link_image, plan_repository_matches
+        matches, ambiguous = plan_repository_matches(db, library_path)
+        set_scan_state(total=len(matches), message=f"Linking {len(matches)} script(s)…")
+        for idx, (vid, script) in enumerate(matches):
             if is_scan_cancelled():
                 set_scan_state(message="Funscript match cancelled.")
                 break
             set_scan_state(progress=idx + 1, current_path=vid.file_path)
-
-            # Skip videos whose existing funscript still exists on disk.
-            if vid.funscript_path and os.path.exists(vid.funscript_path):
-                continue
-
-            base = os.path.splitext(os.path.basename(vid.file_path or ""))[0].lower()
-            script = scripts.get(base)
-            if not script:
-                continue
-
-            vid.funscript_path = script
-            if fs_tag is None:
-                fs_tag = _get_or_create_funscripted_tag(db)
-            if fs_tag not in vid.tags:
-                vid.tags.append(fs_tag)
+            link_image(db, vid, script)
             matched += 1
             _log(f"Matched: {os.path.basename(vid.file_path)} → {os.path.basename(script)}")
+        for name in ambiguous:
+            _log(f"Ambiguous: {name} matches several videos with the same name — link it from the Funscripts page")
 
         db.commit()
         if not is_scan_cancelled():
@@ -666,6 +639,7 @@ def relink_missing_gallery(db: Session, gallery_id: int, new_path: str) -> Galle
     if not gallery or not gallery.is_missing:
         raise ValueError("Missing gallery not found")
     new_path = os.path.abspath(os.path.normpath(new_path))
+    old_folder_for_scripts = gallery.folder_path
     if not os.path.isdir(new_path):
         raise ValueError("Replacement folder does not exist")
     conflict = db.query(Gallery).filter(Gallery.folder_path == new_path, Gallery.id != gallery_id).first()
@@ -678,15 +652,17 @@ def relink_missing_gallery(db: Session, gallery_id: int, new_path: str) -> Galle
         actual = disk_names.get((image.filename or "").lower())
         if not actual:
             continue
+        previous_path = image.file_path
         image.filename = actual
         image.file_path = os.path.join(new_path, actual)
         if image.is_video:
-            funscript = os.path.splitext(image.file_path)[0] + ".funscript"
-            image.funscript_path = funscript if os.path.exists(funscript) else None
+            image.funscript_path = relink_after_move(image.funscript_path, previous_path, image.file_path)
         matched += 1
     if not matched:
         raise ValueError("No matching media filenames were found in that folder")
 
+    if old_folder_for_scripts:
+        repath_script_prefix(db, old_folder_for_scripts, new_path)
     gallery.folder_path = new_path
     gallery.name = os.path.basename(new_path) or gallery.name
     gallery.is_missing = False
@@ -827,11 +803,13 @@ def _claim_renamed_gallery(db: Session, root, dirpath: str, media_files: list[st
         actual = by_name.get((image.filename or "").lower())
         if not actual:
             continue
+        previous_path = image.file_path
         image.file_path = os.path.join(dirpath, actual)
         image.filename = actual
         if image.is_video:
-            funscript = os.path.splitext(image.file_path)[0] + ".funscript"
-            image.funscript_path = funscript if os.path.exists(funscript) else None
+            image.funscript_path = relink_after_move(image.funscript_path, previous_path, image.file_path)
+    if old_path:
+        repath_script_prefix(db, old_path, dirpath)
     db.flush()
     _log(f"Relinked renamed gallery: {old_path} -> {dirpath}")
     return gallery
@@ -1159,6 +1137,7 @@ def _claim_moved_image(db: Session, move_ctx: dict, file_path: str, filename: st
 
         move_ctx["claimed"].add(iid)
         old_thumb = row.thumb_path
+        old_file_path = row.file_path
 
         row.file_path   = file_path
         row.filename    = filename
@@ -1183,10 +1162,13 @@ def _claim_moved_image(db: Session, move_ctx: dict, file_path: str, filename: st
                 generate_thumbnail(file_path, new_thumb)
         row.thumb_path = new_thumb if os.path.exists(new_thumb) else None
 
-        # Re-point the funscript sibling to the new location
+        # Re-point the script link: sidecars follow the video, repository
+        # links are kept.
         if is_video:
-            fs = os.path.splitext(file_path)[0] + ".funscript"
-            row.funscript_path = fs if os.path.exists(fs) else None
+            old_link = row.funscript_path
+            row.funscript_path = relink_after_move(old_link, old_file_path, file_path)
+            if old_link and row.funscript_path and old_link != row.funscript_path:
+                repath_script(db, old_link, row.funscript_path)
 
         db.flush()
         return row
@@ -1289,7 +1271,9 @@ def _process_folder(
                     gallery.creator_id = c.id
 
     new_image_count = 0
-    cover_set = False
+    # A hand-picked cover (cover_path, set from the gallery page or curation)
+    # is final — the auto-pick below only fills galleries nobody chose for.
+    cover_set = bool(gallery.cover_path)
 
     for filename in media_files:
         file_path = os.path.join(dirpath, filename)
@@ -1319,9 +1303,11 @@ def _process_folder(
                     existing.tags.append(video_tag)
                     video_tag.use_count += 1
                 # Retroactively detect funscript and apply tag
-                fs_path = os.path.splitext(file_path)[0] + ".funscript"
-                if os.path.exists(fs_path):
-                    if not existing.funscript_path:
+                fs_path = (existing.funscript_path
+                           if existing.funscript_path and os.path.exists(existing.funscript_path)
+                           else find_sidecar(file_path, filenames))
+                if fs_path:
+                    if not existing.funscript_path or not os.path.exists(existing.funscript_path):
                         existing.funscript_path = fs_path
                     fs_tag = _get_or_create_funscripted_tag(db)
                     if fs_tag not in existing.tags:
@@ -1368,9 +1354,7 @@ def _process_folder(
         funscript_path = None
         duration = None
         if is_video:
-            fs_path = os.path.splitext(file_path)[0] + ".funscript"
-            if os.path.exists(fs_path):
-                funscript_path = fs_path
+            funscript_path = find_sidecar(file_path, filenames)
             # Probe duration so video cells can show a length badge
             from services.ai_tagger import _video_duration
             duration = _video_duration(file_path)
