@@ -195,14 +195,19 @@ def _apply_image_filters(
                 )
             )
         elif creator_type or series:
-            # No specific creator_id — filter by type/series via gallery join
-            q = q.join(Gallery, Gallery.id == Image.gallery_id)\
-                 .join(gallery_creators, gallery_creators.c.gallery_id == Gallery.id)\
-                 .join(Creator, Creator.id == gallery_creators.c.creator_id)
+            # No specific creator_id — files of any matching creator, through
+            # her galleries or a file-level link (same two paths as above).
+            matching = select(Creator.id)
             if creator_type:
-                q = q.filter(Creator.creator_type == creator_type)
+                matching = matching.where(Creator.creator_type == creator_type)
             if series:
-                q = q.filter(Creator.series.ilike(f"%{series}%"))
+                matching = matching.where(Creator.series.ilike(f"%{series}%"))
+            q = q.filter(or_(
+                Image.id.in_(select(image_creators.c.image_id)
+                             .where(image_creators.c.creator_id.in_(matching))),
+                Image.gallery_id.in_(select(gallery_creators.c.gallery_id)
+                                     .where(gallery_creators.c.creator_id.in_(matching))),
+            ))
     if gallery_id:
         gallery = db.query(Gallery).filter(Gallery.id == gallery_id).first()
         if gallery and gallery.is_mix:
@@ -470,6 +475,7 @@ def update_image(image_id: int, data: ImageUpdate, db: Session = Depends(get_db)
     xp_event = None
     if data.rating is not None:
         img.rating = data.rating
+        img.rated_at = datetime.utcnow()
         xp_event = gami.notify_action(db, "image_rated")
     if data.notes is not None:
         img.notes = data.notes
@@ -1044,6 +1050,14 @@ def link_funscript(image_id: int, body: dict = Body(...), db: Session = Depends(
 
     library_path = (_read_config().get("funscript_library_path") or "").strip()
     if library_path and os.path.isdir(library_path):
+        # The script already lives in the repository (picked from there):
+        # link that file instead of writing a duplicate named after the video.
+        existing = funscript_service.find_repository_copy(content, library_path)
+        if existing:
+            funscript_service.link_image(db, img, existing)
+            db.commit()
+            return {"funscript_path": existing, "replaced_existing": False,
+                    "reused_existing": True, "actions": len(parsed["actions"])}
         dest = _unique_funscript_dest(library_path, filename, old_path=img.funscript_path)
     else:
         # Beside the video: overwrite only the script this video already
@@ -1052,7 +1066,9 @@ def link_funscript(image_id: int, body: dict = Body(...), db: Session = Depends(
 
     replaced = os.path.exists(dest)
     try:
-        with open(dest, "w", encoding="utf-8") as f:
+        # newline="" writes the line endings exactly as received; text mode on
+        # Windows would turn LF into CRLF and make a byte-different copy.
+        with open(dest, "w", encoding="utf-8", newline="") as f:
             f.write(content)
     except OSError as e:
         raise HTTPException(500, f"Could not write funscript: {e}")

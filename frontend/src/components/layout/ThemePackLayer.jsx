@@ -11,6 +11,9 @@ function pageFor(pathname) {
   if (/^\/galleries\/[^/]+/.test(path)) return 'gallery-detail'
   if (/^\/creators\/[^/]+/.test(path)) return 'creator-detail'
   if (/^\/playlists\/[^/]+/.test(path)) return 'playlist-detail'
+  // Progress and Tools are hubs: their tabs keep the page names theme packs already use.
+  const hub = path.match(/^\/(progress|tools)(?:\/([^/]+))?$/)
+  if (hub) return hub[2] || (hub[1] === 'progress' ? 'stats' : 'tags')
   return path.slice(1)
 }
 

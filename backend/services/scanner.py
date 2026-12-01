@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 from sqlalchemy.orm import Session
-from PIL import Image as PILImage
+from PIL import Image as PILImage, ImageStat
 
 from models import Gallery, Image, LibraryRoot, Tag, TagSource, Creator
 from database import CONFIG_FILE, DATA_DIR
@@ -217,9 +217,42 @@ def _detect_video_crop(file_path: str, ffmpeg: str) -> Optional[str]:
         return None
 
 
+# Seek points tried in order for a video cover. 5s skips most intros; the later
+# ones rescue videos that open on a black screen or a long fade-in.
+_COVER_SEEKS = ("5", "30", "90", "15")
+
+
+def _frame_brightness(path: str) -> float:
+    """Mean brightness (0-255) of a small copy of the image; 0 when unreadable."""
+    try:
+        with PILImage.open(path) as img:
+            small = img.convert("L")
+            small.thumbnail((64, 64))
+            return ImageStat.Stat(small).mean[0]
+    except Exception:
+        return 0.0
+
+
+def _grab_video_frame(ffmpeg: str, file_path: str, seek, vf: str, out_path: str) -> bool:
+    cmd = [ffmpeg, "-y"]
+    if seek is not None:
+        cmd += ["-ss", seek]
+    cmd += ["-i", file_path, "-vframes", "1", "-vf", vf, "-q:v", "3", out_path]
+    try:
+        if os.path.exists(out_path):
+            os.remove(out_path)
+        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True,
+                                timeout=30, creationflags=_NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        return False
+    # Seeking past the end exits 0 without writing a frame, so check the file.
+    return result.returncode == 0 and os.path.exists(out_path) and os.path.getsize(out_path) > 0
+
+
 def generate_video_thumbnail(file_path: str, thumb_path: str) -> bool:
     """Extract a representative frame from a video using FFmpeg, stripping any
-    baked-in black bars first so card/gallery art fills the frame cleanly."""
+    baked-in black bars first so card/gallery art fills the frame cleanly.
+    A near-black frame (intro, fade-in) is replaced by a later one."""
     try:
         os.makedirs(os.path.dirname(thumb_path), exist_ok=True)
         ffmpeg = _get_ffmpeg_exe()
@@ -227,40 +260,21 @@ def generate_video_thumbnail(file_path: str, thumb_path: str) -> bool:
         crop = _detect_video_crop(file_path, ffmpeg)
         cover = "scale=640:640:force_original_aspect_ratio=increase,crop=640:640"
         vf = f"{crop},{cover}" if crop else cover
-        # Try seeking to 5 seconds in; if video is shorter that's fine (ffmpeg handles it)
-        result = subprocess.run(
-            [
-                ffmpeg, "-y",
-                "-ss", "5",
-                "-i", file_path,
-                "-vframes", "1",
-                "-vf", vf,
-                "-q:v", "3",
-                thumb_path,
-            ],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=30,
-            creationflags=_NO_WINDOW,
-        )
-        if result.returncode == 0 and os.path.exists(thumb_path):
-            return True
-        # Fallback: try without seeking (for very short videos)
-        result2 = subprocess.run(
-            [
-                ffmpeg, "-y",
-                "-i", file_path,
-                "-vframes", "1",
-                "-vf", vf,
-                "-q:v", "3",
-                thumb_path,
-            ],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=30,
-            creationflags=_NO_WINDOW,
-        )
-        return result2.returncode == 0 and os.path.exists(thumb_path)
+        trial = thumb_path + ".try.jpg"
+        best_light = -1.0
+        # The final no-seek grab covers videos shorter than every seek point.
+        for seek in (*_COVER_SEEKS, None):
+            if not _grab_video_frame(ffmpeg, file_path, seek, vf, trial):
+                continue
+            light = _frame_brightness(trial)
+            if light > best_light:
+                os.replace(trial, thumb_path)
+                best_light = light
+            if best_light >= 18:   # visibly not a black screen
+                break
+        if os.path.exists(trial):
+            os.remove(trial)
+        return best_light >= 0 and os.path.exists(thumb_path)
     except (subprocess.TimeoutExpired, FileNotFoundError, Exception):
         return False
 
@@ -370,6 +384,34 @@ def get_image_dimensions(file_path: str) -> tuple[Optional[int], Optional[int]]:
         return None, None
 
 
+def read_image_header(file_path: str) -> tuple[Optional[int], Optional[int], str, str]:
+    """Width, height and the camera make/model from EXIF, in one file open.
+
+    Make/model come back as "" when the file has no camera data (many creators
+    strip it), so callers can tell "checked, nothing there" from "never read".
+    """
+    try:
+        with PILImage.open(file_path) as img:
+            width, height = img.width, img.height
+            try:
+                exif = img.getexif()
+                make = str(exif.get(271) or "").strip("\x00 ").strip()
+                model = str(exif.get(272) or "").strip("\x00 ").strip()
+            except Exception:
+                make, model = "", ""
+            return width, height, make[:80], model[:120]
+    except Exception:
+        return None, None, "", ""
+
+
+def file_landed_at(file_path: str) -> Optional[datetime]:
+    """When the file landed on this drive (Windows creation time)."""
+    try:
+        return datetime.fromtimestamp(os.stat(file_path).st_ctime)
+    except OSError:
+        return None
+
+
 _MONTH_MAP = {
     'january': 1, 'jan': 1, 'february': 2, 'feb': 2, 'march': 3, 'mar': 3,
     'april': 4, 'apr': 4, 'may': 5, 'june': 6, 'jun': 6, 'july': 7, 'jul': 7,
@@ -421,25 +463,52 @@ def _parse_period_name(name: str):
     return None
 
 
-def detect_period_from_path(dirpath: str, file_paths: list) -> tuple:
+def period_from_folder_names(dirpath: str, root_path: Optional[str] = None) -> Optional[tuple]:
+    """(month, year) from the closest dated folder name, or None.
+
+    Walks from the gallery folder up through every parent, stopping before the
+    library root (or at the drive root when the library root is unknown), so a
+    date several folders above the pictures still counts.
+    """
+    stop = os.path.normcase(os.path.normpath(root_path)) if root_path else None
+    path = os.path.normpath(dirpath)
+    # A closer parent folder named only a month ("🖤February🖤") under a dated
+    # one ("March 2024") means that month, with the year taken from above. The
+    # gallery's own folder never counts that way: a set can be called "April".
+    month_only = None
+    is_gallery_folder = True
+    while True:
+        if stop and os.path.normcase(path) == stop:
+            return None
+        name = os.path.basename(path)
+        result = _parse_period_name(name)
+        if result:
+            if month_only is None:
+                return result
+            month, year = result
+            # "December" under "January 2024" is the December before it.
+            return month_only, (year - 1 if month_only > month + 6 else year)
+        if month_only is None and not is_gallery_folder:
+            letters = re.sub(r"[^a-z]", "", name.lower())
+            month_only = _MONTH_MAP.get(letters)
+        is_gallery_folder = False
+        parent = os.path.dirname(path)
+        if parent == path:
+            return None
+        path = parent
+
+
+def detect_period_from_path(dirpath: str, file_paths: list, root_path: Optional[str] = None) -> tuple:
     """
     Return (month, year) for the gallery period, or (None, None).
 
     Priority:
-    1. The folder name itself
-    2. Parent folder names (up to 2 levels up — handles 'feb 2026/set_name' layout)
-    3. File last-modified date minus 1 month (creators publish next month's content)
+    1. The closest dated folder name, from the gallery folder up to the library root
+    2. File last-modified date minus 1 month (creators publish next month's content)
     """
-    path = dirpath
-    for _ in range(3):
-        name = os.path.basename(path)
-        result = _parse_period_name(name)
-        if result:
-            return result
-        parent = os.path.dirname(path)
-        if parent == path:
-            break
-        path = parent
+    result = period_from_folder_names(dirpath, root_path)
+    if result:
+        return result
 
     # Fallback: latest file mtime, subtract 1 month
     mtimes = []
@@ -519,6 +588,13 @@ def match_funscript_library(db: Session, library_path: str):
         for name in ambiguous:
             _log(f"Ambiguous: {name} matches several videos with the same name — link it from the Funscripts page")
 
+        # Unlinked repository scripts belong in the script library too; before
+        # this only the Funscripts page's Analyze button added them.
+        if not is_scan_cancelled():
+            from services.funscripts import _repository_paths, reindex
+            set_scan_state(message="Indexing repository scripts…")
+            reindex(db, sorted(_repository_paths(library_path)), commit=False)
+
         db.commit()
         if not is_scan_cancelled():
             set_scan_state(message=f"Done — {matched} video(s) matched to funscripts.")
@@ -570,6 +646,16 @@ def gallery_folder_present(path: str, ignore_hidden: Optional[bool] = None) -> b
     return False
 
 
+def _gallery_present(db: Session, gallery, ignore_hidden: bool) -> bool:
+    """gallery_folder_present, plus: an existing folder whose gallery has no
+    files yet (a gallery just created in the app) is present, not missing.
+    It has no stale file rows, so there is nothing dead to clean up."""
+    if gallery_folder_present(gallery.folder_path, ignore_hidden):
+        return True
+    return (os.path.isdir(gallery.folder_path)
+            and not db.query(Image.id).filter(Image.gallery_id == gallery.id).first())
+
+
 def audit_gallery_availability(db: Session, roots=None) -> dict:
     """Repair root ownership and mark missing galleries without unsafe deletion."""
     roots = roots or db.query(LibraryRoot).filter(LibraryRoot.enabled == True).all()  # noqa: E712
@@ -594,7 +680,7 @@ def audit_gallery_availability(db: Session, roots=None) -> dict:
         for gallery in db.query(Gallery).filter(Gallery.library_root_id == root.id).all():
             if gallery.is_mix or not gallery.folder_path:
                 continue
-            exists = gallery_folder_present(gallery.folder_path, ignore_hidden)
+            exists = _gallery_present(db, gallery, ignore_hidden)
             if not exists and not gallery.is_missing:
                 gallery.is_missing = True
                 gallery.missing_since = datetime.utcnow()
@@ -815,6 +901,27 @@ def _claim_renamed_gallery(db: Session, root, dirpath: str, media_files: list[st
     return gallery
 
 
+def _sync_script_repository(db: Session) -> str:
+    """Link new videos to same-name repository scripts and index new
+    repository files.  Returns a short note for the scan message ('' if
+    nothing happened); a failure here never fails the scan itself."""
+    try:
+        from services.funscripts import sync_repository
+        result = sync_repository(db)
+    except Exception as e:
+        db.rollback()
+        _log(f"Script repository sync failed: {e}")
+        return ""
+    if not result.get("repository"):
+        return ""
+    for name in result["ambiguous"]:
+        _log(f"Ambiguous: {name} matches several videos with the same name — link it from the Funscripts page")
+    if result["matched"]:
+        _log(f"Script repository: {result['matched']} video(s) linked to repository scripts.")
+        return f" {result['matched']} video(s) linked to repository scripts."
+    return ""
+
+
 def _after_scan() -> None:
     """Cover newly found videos when hover clip pre-generation is on."""
     try:
@@ -936,6 +1043,8 @@ def scan_library(db: Session, root_id: Optional[int] = None, resolve_missing: bo
                 msg += f" {moved_images} files moved (metadata kept)."
             if removed_images:
                 msg += f" Removed {removed_images} missing files."
+            _scan_state["message"] = "Linking repository funscripts…"
+            msg += _sync_script_repository(db)
             if resolve_missing:
                 remaining_missing = db.query(Gallery).filter(Gallery.is_missing == True).count()  # noqa: E712
                 relinked = max(0, len(missing_before) - removed_galleries - remaining_missing)
@@ -1031,6 +1140,8 @@ def scan_folder_path(db: Session, folder_path: str, recursive: bool = True):
                 msg += f" {_scan_state['unreadable_paths']} files/folders skipped (unreadable names, see scan log)."
             if moved_images:
                 msg += f" {moved_images} files moved (metadata kept)."
+            _scan_state["message"] = "Linking repository funscripts…"
+            msg += _sync_script_repository(db)
             _scan_state["message"] = msg
             _log(msg)
 
@@ -1065,7 +1176,7 @@ def _prune_missing_galleries(db: Session, roots) -> int:
         for g in galleries:
             if g.is_mix:
                 continue  # mix galleries aren't backed by a single real folder
-            if g.folder_path and not gallery_folder_present(g.folder_path, ignore_hidden):
+            if g.folder_path and not _gallery_present(db, g, ignore_hidden):
                 # Clean up orphaned thumbnail files first (db.delete cascades the rows).
                 for img in db.query(Image).filter(Image.gallery_id == g.id).all():
                     if img.thumb_path:
@@ -1243,7 +1354,7 @@ def _process_folder(
     is_new_gallery = False
     if not gallery:
         full_paths = [os.path.join(dirpath, f) for f in media_files]
-        p_month, p_year = detect_period_from_path(dirpath, full_paths)
+        p_month, p_year = detect_period_from_path(dirpath, full_paths, root.path if root else None)
         gallery = Gallery(
             name=folder_name,
             folder_path=dirpath,
@@ -1335,14 +1446,14 @@ def _process_folder(
 
         thumb_path = make_thumb_path(file_path)
         width, height = None, None
+        camera_make = camera_model = None
 
         if is_video:
             # Generate video thumbnail via FFmpeg
             if not os.path.exists(thumb_path):
                 generate_video_thumbnail(file_path, thumb_path)
         else:
-            w, h = get_image_dimensions(file_path)
-            width, height = w, h
+            width, height, camera_make, camera_model = read_image_header(file_path)
             if not os.path.exists(thumb_path):
                 generate_thumbnail(file_path, thumb_path)
 
@@ -1372,6 +1483,9 @@ def _process_folder(
             duration=duration,
             sort_order=new_image_count,
             file_modified_at=file_mtime,
+            file_created_at=file_landed_at(file_path),
+            camera_make=camera_make,
+            camera_model=camera_model,
         )
         db.add(img)
         db.flush()  # get img.id

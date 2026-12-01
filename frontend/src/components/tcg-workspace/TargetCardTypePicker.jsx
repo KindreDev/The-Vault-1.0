@@ -4,7 +4,7 @@ import './target-card-type-picker.css'
 
 const OPTIONS = [
   ['', 'Any card type'], ['image', 'Scene'], ['gallery', 'Gallery'],
-  ['creator', 'Creator'], ['bond', 'Bond'], ['variant', 'Cosplay'], ['collab', 'Collab'],
+  ['creator', 'Creator'], ['variant', 'Cosplay'], ['collab', 'Collab'],
 ]
 
 // One compact dropdown, so a targetable pack is the same height as the others.

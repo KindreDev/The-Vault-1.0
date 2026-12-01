@@ -86,3 +86,25 @@ def spice_order(body: SpiceOrderBody, db: Session = Depends(get_db)):
 def tag_hof(tag_id: int, period: Literal["day", "week", "month", "all"] = "all", limit: int = 15,
             ago: int = 0, db: Session = Depends(get_db)):
     return insights.tag_hall_of_fame(db, tag_id, period, limit, ago)
+
+
+@router.get("/tag-ranking")
+def tag_ranking(period: Literal["day", "week", "month", "all"] = "all", ago: int = 0, limit: int = 30,
+                db: Session = Depends(get_db)):
+    """Tags ranked against each other, scored like the Media Hall of Fame."""
+    from services import hof_extras
+    return hof_extras.tag_ranking(db, period, ago, max(1, min(limit, 60)))
+
+
+@router.get("/subscription-periods")
+def subscription_periods(db: Session = Depends(get_db)):
+    from services import hof_extras
+    return hof_extras.period_options(db)
+
+
+@router.get("/subscription-period-hof")
+def subscription_period_hof(year: int, month: int, period: Literal["day", "week", "month", "all"] = "all",
+                            ago: int = 0, limit: int = 30, db: Session = Depends(get_db)):
+    """Best photos, videos and galleries from galleries of one paid month."""
+    from services import hof_extras
+    return hof_extras.subscription_period_board(db, year, month, period, ago, max(1, min(limit, 60)))

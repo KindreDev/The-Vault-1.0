@@ -1989,6 +1989,11 @@ def _rename_builtin_tags(db) -> int:
               AND image_id NOT IN (SELECT image_id FROM image_tags WHERE tag_id = :new)
         """), {"new": new, "old": old}).rowcount
         db.execute(text("DELETE FROM image_tags WHERE tag_id = :old"), {"old": old})
+        # Hand-set creator tags follow the rename instead of cascading away.
+        db.execute(text("""
+            UPDATE creator_tags SET tag_id = :new WHERE tag_id = :old
+              AND creator_id NOT IN (SELECT creator_id FROM creator_tags WHERE tag_id = :new)
+        """), {"new": new, "old": old})
         db.execute(text("UPDATE tags SET use_count = (SELECT COUNT(*) FROM image_tags WHERE tag_id = :new) WHERE id = :new"),
                    {"new": new})
         db.execute(text("DELETE FROM tags WHERE id = :old"), {"old": old})
@@ -2014,6 +2019,7 @@ def remove_ai_character_tags(db) -> dict:
         WHERE category = 'character'
           AND NOT EXISTS (SELECT 1 FROM image_tags WHERE image_tags.tag_id = tags.id)
           AND NOT EXISTS (SELECT 1 FROM gallery_tags WHERE gallery_tags.tag_id = tags.id)
+          AND NOT EXISTS (SELECT 1 FROM creator_tags WHERE creator_tags.tag_id = tags.id)
     """)).rowcount
     db.commit()
     return {"links_removed": links, "tags_removed": tags}
@@ -2277,10 +2283,7 @@ def bulk_tag_images(
         if scope == "folder" and folder_path:
             q = q.join(Gallery).filter(Gallery.folder_path.like(f"{folder_path}%"))
         elif scope == "creator" and creator_id:
-            from models import gallery_creators
-            q = (q.join(Gallery, Image.gallery_id == Gallery.id)
-                   .join(gallery_creators, gallery_creators.c.gallery_id == Gallery.id)
-                   .filter(gallery_creators.c.creator_id == creator_id))
+            q = q.filter(_creator_files_filter(creator_id))
         if not retag:
             q = q.filter(Image.ai_tagged == False)   # noqa: E712
 
@@ -2427,6 +2430,19 @@ def cancel_persisted_job(db, job_id: Optional[int] = None) -> bool:
     return True
 
 
+def _creator_files_filter(creator_id: int):
+    """Every file that belongs to a creator: files in her galleries plus files
+    linked to her one by one, so a creator with only file-level links still
+    has something to tag."""
+    from models import Image, Gallery, gallery_creators, image_creators
+    from sqlalchemy import or_, select
+    in_galleries = (select(Gallery.id)
+                    .join(gallery_creators, gallery_creators.c.gallery_id == Gallery.id)
+                    .where(gallery_creators.c.creator_id == creator_id))
+    linked = select(image_creators.c.image_id).where(image_creators.c.creator_id == creator_id)
+    return or_(Image.gallery_id.in_(in_galleries), Image.id.in_(linked))
+
+
 def _job_query(db, job, after_id: Optional[int] = None, light: bool = False):
     """Files a job still has to tag. light=True returns plain rows with only
     what the read-ahead needs, which never go stale across commits."""
@@ -2441,10 +2457,7 @@ def _job_query(db, job, after_id: Optional[int] = None, light: bool = False):
     if job.scope == "folder" and job.folder_path:
         q = q.join(Gallery, Image.gallery_id == Gallery.id).filter(Gallery.folder_path.like(f"{job.folder_path}%"))
     elif job.scope == "creator" and job.creator_id:
-        from models import gallery_creators
-        q = (q.join(Gallery, Image.gallery_id == Gallery.id)
-               .join(gallery_creators, gallery_creators.c.gallery_id == Gallery.id)
-               .filter(gallery_creators.c.creator_id == job.creator_id))
+        q = q.filter(_creator_files_filter(job.creator_id))
     elif job.scope == "image" and job.image_id:
         q = q.filter(Image.id == job.image_id)
     if job.media == "photos":

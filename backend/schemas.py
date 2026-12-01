@@ -156,6 +156,7 @@ class CreatorOut(CreatorBase):
     personality_type: Optional[str] = None
     companion_prompt: Optional[str] = None
     companion_bond_xp: Optional[int] = 0
+    tags: List[str] = []
     class Config:
         from_attributes = True
 
@@ -178,6 +179,8 @@ class GalleryBase(BaseModel):
 
 class GalleryCreate(GalleryBase):
     folder_path: Optional[str] = None
+    # Folder to create the new gallery's own folder inside (named after it).
+    parent_folder: Optional[str] = None
 
 class GalleryUpdate(BaseModel):
     name: Optional[str] = None

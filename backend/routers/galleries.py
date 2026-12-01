@@ -126,8 +126,18 @@ def _apply_gallery_filters(
 
 @router.post("/", response_model=GalleryOut, status_code=201)
 def create_gallery(data: GalleryCreate, db: Session = Depends(get_db)):
-    """Create a manual gallery (no folder scan required)."""
+    """Create a gallery. With parent_folder it gets a real, empty folder on disk
+    that files can be moved into; without one it is a folderless manual gallery."""
     import uuid as _uuid
+    if data.parent_folder:
+        from services import relocate as relocate_svc
+        try:
+            g = relocate_svc.create_gallery_folder(
+                db, data.name, data.parent_folder, data.description or "", data.creator_id)
+        except (ValueError, OSError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        gami.notify_action(db, "gallery_imported")
+        return _enrich(g)
     folder_path = data.folder_path or f"__manual__/{_uuid.uuid4().hex}"
     if not folder_path.startswith("__manual__"):
         existing = db.query(Gallery).filter(Gallery.folder_path == folder_path).first()
@@ -1170,7 +1180,9 @@ def rate_gallery(gallery_id: int, rating: float, db: Session = Depends(get_db)):
         raise HTTPException(404, "Gallery not found")
     if not (0 <= rating <= 10):
         raise HTTPException(400, "Rating must be between 0 and 10")
+    from datetime import datetime
     g.rating = rating
+    g.rated_at = datetime.utcnow()
     db.commit()
     xp = gami.notify_action(db, "gallery_rated", extra={"rating": rating})
     return {"rating": g.rating, "xp": xp}

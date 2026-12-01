@@ -15,7 +15,9 @@ import MediaStatsModal from '../components/stats/MediaStatsModal'
 import { creatorTypeColors, RARITY_COLORS } from '../lib/entityColors'
 
 import ModalLayer from '../components/ModalLayer'
-import TagHallOfFame from '../components/hof/TagHallOfFame'
+import TagRankingSection from '../components/hof/TagRankingSection'
+import SubscriptionPeriodHof from '../components/hof/SubscriptionPeriodHof'
+import FavoriteTagHofs from '../components/hof/FavoriteTagHofs'
 import VideoDurationBadge from '../components/VideoDurationBadge'
 // ── Color maps ────────────────────────────────────────────────────────────────
 const TYPE_COLORS = creatorTypeColors(25)
@@ -1056,10 +1058,47 @@ export default function HallOfFame() {
           </>
           )}
 
-          <TagHallOfFame period={period} ago={isPast ? ago : 0}
-                         onMediaClick={setMediaStatsId}
-                         onGalleryClick={setGalleryStatsId}
-                         onCreatorClick={setStatsId} />
+          <SubscriptionPeriodHof period={period} ago={isPast ? ago : 0}
+            renderBoard={({ media, galleries }) => (
+              <div className="flex flex-col gap-14">
+                <TieredSection
+                  icon={Film}
+                  iconColor="var(--c-pink)"
+                  title={t('Photos & videos')}
+                  subtitle={t('Ranked by cum taps, edges, then views')}
+                  items={media}
+                  emptyMsg={t('Nothing from this month has views, edges or cums in this period yet.')}
+                  renderCard={(item, rank, h, showRank) => (
+                    <MediaCard key={item.id} item={item} rank={rank} imgHeight={h} showRank={showRank}
+                               onClick={() => setMediaStatsId(item.id)} />
+                  )}
+                />
+                {galleries.length > 0 && (
+                  <TieredSection
+                    icon={Images}
+                    iconColor="var(--c-accent)"
+                    title={t('Galleries')}
+                    subtitle={t('Galleries of this month, ranked by everything their files earned')}
+                    items={galleries}
+                    emptyMsg=""
+                    renderCard={(g, rank, h, showRank) => (
+                      <GalleryCard key={g.id} gallery={g} rank={rank} imgHeight={h} showRank={showRank}
+                                   onClick={() => setGalleryStatsId(g.id)} />
+                    )}
+                  />
+                )}
+              </div>
+            )} />
+
+          <TagRankingSection period={period} ago={isPast ? ago : 0}
+                             onMediaClick={setMediaStatsId}
+                             onGalleryClick={setGalleryStatsId}
+                             onCreatorClick={setStatsId} />
+
+          <FavoriteTagHofs period={period} ago={isPast ? ago : 0}
+                           onMediaClick={setMediaStatsId}
+                           onGalleryClick={setGalleryStatsId}
+                           onCreatorClick={setStatsId} />
 
         </div>
       </div>

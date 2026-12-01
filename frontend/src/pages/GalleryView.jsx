@@ -2221,8 +2221,9 @@ export default function GalleryView() {
                           rateGalleryMutation.mutate(next)
                         }}
                         className="cursor-pointer transition-transform hover:scale-125"
+                        style={{ padding: '1px 1.5px' }}
                         title={t('Rate {level} out of 10', { level: n })}>
-                  <Star size={9}
+                  <Star size={17}
                         fill={filled ? (ratingHover ? 'color-mix(in srgb, var(--c-amber) 70%, transparent)' : 'var(--c-amber)') : 'none'}
                         stroke={filled ? 'var(--c-amber)' : 'rgba(255,255,255,0.2)'}
                         strokeWidth={1.5} />

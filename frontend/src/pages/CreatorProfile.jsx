@@ -14,6 +14,8 @@ import BondHearts from '../components/BondHearts'
 import SlimContextMenu, { DIVIDER } from '../components/SlimContextMenu'
 import AvatarFramePicker from '../components/AvatarFramePicker'
 import CreatorShowcase from '../components/CreatorShowcase'
+import CreatorTagsRow from '../components/creator-connections/CreatorTagsRow'
+import CreatorConnections, { OcCreditChips } from '../components/creator-connections/CreatorConnections'
 import FolderPicker from '../components/FolderPicker'
 import { creatorsApi, galleriesApi, imagesApi, taggerApi, gamiApi, companionApi, apiErrorMessage } from '../lib/api'
 import { useVaultStore } from '../store/vault'
@@ -1641,7 +1643,9 @@ export default function CreatorProfile() {
                       {creator.series}
                     </span>
                   )}
+                  <OcCreditChips creatorId={creator.id} />
                 </div>
+                <CreatorTagsRow creator={creator} />
                 
                 {/* Links */}
                 {creator.platform_links && creator.platform_links !== "{}" && (
@@ -1852,6 +1856,9 @@ export default function CreatorProfile() {
             </div>
           )}
         </div>
+
+        {/* ── Connections: hand-set links + shared galleries ─────────────── */}
+        <CreatorConnections creator={creator} />
 
         {/* ── Discovery row ─────────────────────────────────────────────── */}
         <DiscoveryRow

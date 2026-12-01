@@ -26,6 +26,7 @@ from services import ranking
 from services import anilist
 from services import game_characters
 from services.creator_avatars import assign_if_missing
+from services import creator_connections
 
 THUMBS_DIR = os.path.join(DATA_DIR, "thumbs")
 
@@ -136,6 +137,7 @@ def _enrich(c: Creator, db: Session) -> dict:
     d["months_covered_recent"] = stats.get("months_covered_recent", 0)
     d["total_months_expected"] = stats.get("total_months_expected", 0)
     d["completion_pct"] = stats.get("completion_pct", 0.0)
+    d["tags"] = [t.name for t in c.tags]
     return d
 
 
@@ -212,6 +214,7 @@ def list_creators(
     period: Optional[str] = None,  # "YYYY" or "YYYY-MM": creators with galleries from then
     unrated: Optional[bool] = None,
     incomplete: Optional[bool] = None,
+    tags: Optional[str] = None,  # comma-separated tag names; creators must have all of them
     # date_added | date_modified | name | rating | view_count | cum_count | edge_count |
     # last_viewed | image_count | gallery_count | session_count | bond_level | age | origin | rarity | random
     sort_by: Optional[str] = "name",
@@ -237,7 +240,8 @@ def list_creators(
         # aliases and real names.
         like = f"%{search}%"
         q = q.filter(or_(Creator.name.ilike(like), Creator.title.ilike(like),
-                         Creator.aliases.ilike(like), Creator.real_name.ilike(like)))
+                         Creator.aliases.ilike(like), Creator.real_name.ilike(like),
+                         Creator.id.in_(creator_connections.tag_search_ids(search))))
     if series:
         q = q.filter(Creator.series.ilike(f"%{series}%"))
     if country:
@@ -250,6 +254,8 @@ def list_creators(
         q = q.filter(or_(Creator.rating.is_(None), Creator.rating == 0))
     if incomplete:
         q = q.filter(_incomplete_filter())
+    if tags:
+        q = creator_connections.filter_by_tags(q, tags.split(","))
     if period:
         parts = period.split('-')
         if parts[0].isdigit():
@@ -295,11 +301,25 @@ def list_creators(
         asc_dir = use_asc if use_asc is not None else False
         q = q.order_by(nullslast(col.asc() if asc_dir else col.desc()), Creator.name)
     elif sort_by == "image_count":
-        # Sum of Gallery.image_count via gallery_creators, matching how the
-        # count is shown below (the legacy Gallery.creator_id is stale).
+        # Gallery totals plus files linked to her outside those galleries,
+        # matching the count shown below (the legacy Gallery.creator_id is stale).
         sq = _creator_gallery_sum(db, func.sum(Gallery.image_count), "total")
-        q = q.outerjoin(sq, Creator.id == sq.c.creator_id)
-        q = by_total(sq.c.total)
+        own_gallery = (
+            select(gallery_creators.c.gallery_id)
+            .where(gallery_creators.c.creator_id == image_creators.c.creator_id)
+            .where(gallery_creators.c.gallery_id == Image.gallery_id)
+            .exists()
+        )
+        extra = (
+            db.query(image_creators.c.creator_id.label("creator_id"),
+                     func.count(image_creators.c.image_id).label("n"))
+            .join(Image, Image.id == image_creators.c.image_id)
+            .filter(~own_gallery)
+            .group_by(image_creators.c.creator_id)
+            .subquery()
+        )
+        q = q.outerjoin(sq, Creator.id == sq.c.creator_id).outerjoin(extra, Creator.id == extra.c.creator_id)
+        q = by_total(func.coalesce(sq.c.total, 0) + func.coalesce(extra.c.n, 0))
     elif sort_by == "cum_count":
         sq = _creator_gallery_sum(db, func.sum(Gallery.cum_count), "total")
         q = q.outerjoin(sq, Creator.id == sq.c.creator_id)
@@ -391,12 +411,18 @@ def list_creators(
         .group_by(gallery_creators.c.creator_id)
         .all()
     )
+    # Same footprint as _enrich (the profile): files in her galleries plus
+    # files linked to her directly, each counted once.
+    pairs = union(
+        select(gallery_creators.c.creator_id.label("creator_id"), Image.id.label("image_id"))
+        .join(Image, Image.gallery_id == gallery_creators.c.gallery_id)
+        .where(gallery_creators.c.creator_id.in_(creator_ids)),
+        select(image_creators.c.creator_id.label("creator_id"), image_creators.c.image_id.label("image_id"))
+        .where(image_creators.c.creator_id.in_(creator_ids)),
+    ).subquery()
     image_counts = dict(
-        db.query(gallery_creators.c.creator_id,
-                 func.coalesce(func.sum(Gallery.image_count), 0))
-        .join(Gallery, Gallery.id == gallery_creators.c.gallery_id)
-        .filter(gallery_creators.c.creator_id.in_(creator_ids))
-        .group_by(gallery_creators.c.creator_id)
+        db.query(pairs.c.creator_id, func.count(pairs.c.image_id))
+        .group_by(pairs.c.creator_id)
         .all()
     )
     session_counts = dict(
@@ -434,9 +460,11 @@ def list_creators(
         .all()
     )
 
+    tag_map = creator_connections.tags_for_creators(db, creator_ids)
     result = []
     for c in creators:
         d = {col.name: getattr(c, col.name) for col in c.__table__.columns}
+        d["tags"] = tag_map.get(c.id, [])
         d["total_views"] = file_views.get(c.id, 0) + int(gallery_opens.get(c.id, 0) or 0)
         d["last_viewed_at"] = last_seen.get(c.id)
         gc = gallery_counts.get(c.id, 0)
@@ -790,12 +818,68 @@ def list_franchises(db: Session = Depends(get_db)):
     return [r.series for r in rows]
 
 
+@router.get("/tag-options")
+def creator_tag_options(db: Session = Depends(get_db)):
+    """Tags used on creators, most used first (for the Creators filter)."""
+    return creator_connections.creator_tag_counts(db)
+
+
 @router.get("/{creator_id}", response_model=CreatorOut)
 def get_creator(creator_id: int, db: Session = Depends(get_db)):
     c = db.query(Creator).filter(Creator.id == creator_id).first()
     if not c:
         raise HTTPException(404, "Creator not found")
     return _enrich(c, db)
+
+
+class _CreatorTagsRequest(BaseModel):
+    tags: List[str]
+
+
+class _CreatorLinkRequest(BaseModel):
+    other_id: int
+    kind: str
+    note: Optional[str] = None
+
+
+def _creator_or_404(db: Session, creator_id: int) -> Creator:
+    c = db.query(Creator).filter(Creator.id == creator_id).first()
+    if not c:
+        raise HTTPException(404, "Creator not found")
+    return c
+
+
+@router.put("/{creator_id}/tags")
+def set_creator_tags(creator_id: int, data: _CreatorTagsRequest, db: Session = Depends(get_db)):
+    c = _creator_or_404(db, creator_id)
+    return {"tags": creator_connections.set_creator_tags(db, c, data.tags)}
+
+
+@router.get("/{creator_id}/tag-suggestions")
+def creator_tag_suggestions(creator_id: int, limit: int = 10, db: Session = Depends(get_db)):
+    _creator_or_404(db, creator_id)
+    return creator_connections.suggest_tags(db, creator_id, limit=limit)
+
+
+@router.get("/{creator_id}/connections")
+def creator_connections_list(creator_id: int, db: Session = Depends(get_db)):
+    _creator_or_404(db, creator_id)
+    return creator_connections.list_connections(db, creator_id)
+
+
+@router.post("/{creator_id}/links", status_code=201)
+def add_creator_link(creator_id: int, data: _CreatorLinkRequest, db: Session = Depends(get_db)):
+    try:
+        link = creator_connections.add_link(db, creator_id, data.other_id, data.kind, data.note)
+    except creator_connections.ConnectionError_ as e:
+        raise HTTPException(400, str(e))
+    return {"id": link.id}
+
+
+@router.delete("/links/{link_id}", status_code=204)
+def delete_creator_link(link_id: int, db: Session = Depends(get_db)):
+    if not creator_connections.delete_link(db, link_id):
+        raise HTTPException(404, "Link not found")
 
 
 class CreatorBulkUpdate(BaseModel):

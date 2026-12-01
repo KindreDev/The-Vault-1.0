@@ -812,6 +812,7 @@ def save(db: Session, gallery_id: int, payload: dict, mark_curated: bool = True)
 
     if payload.get("rating") is not None and float(payload["rating"]) != (g.rating or 0):
         g.rating = float(payload["rating"])
+        g.rated_at = datetime.utcnow()
         fixes.append("rated")
 
     if payload.get("cover_image_id"):
@@ -886,6 +887,7 @@ def save_image(db: Session, image_id: int, payload: dict, mark_curated: bool = T
         fixes.append("tags")
     if payload.get("rating") is not None and float(payload["rating"]) != (img.rating or 0):
         img.rating = float(payload["rating"])
+        img.rated_at = datetime.utcnow()
         fixes.append("rated")
     if payload.get("is_favorite") is not None and bool(payload["is_favorite"]) != bool(img.is_favorite):
         img.is_favorite = bool(payload["is_favorite"])

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Copy, Heart, ListMusic, LoaderCircle, Plus, RefreshCw, Search, SlidersHorizontal, Tag } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { funscriptsApi, imagesApi } from '../lib/api'
@@ -41,7 +41,9 @@ export default function Funscripts() {
   const [sort, setSort] = useState('max_speed')
   const [sortDirection, setSortDirection] = useState('desc')
   const [filters, setFilters] = useState({})
-  const [selectedId, setSelectedId] = useState(null)
+  // ?script=<id> (from the Dashboard's Top funscripts) opens on that script.
+  const [searchParams] = useSearchParams()
+  const [selectedId, setSelectedId] = useState(() => Number(searchParams.get('script')) || null)
   const [page, setPage] = useState(1)
   const [tagDraft, setTagDraft] = useState('')
   const [tagTargetId, setTagTargetId] = useState(null)

@@ -2,7 +2,7 @@ import { createUpdatePoll } from '../lib/updatePolling'
 import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ChevronDown, Check, X, ScrollText, AlertCircle, Cpu, Download, RefreshCw, ShieldCheck, HardDrive, Globe, Clock, Sparkles, Type, FolderOpen, ScanLine, Archive, SlidersHorizontal, Smartphone, Copy, Keyboard, Droplets, Waves, Play, Gauge } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Check, X, ScrollText, AlertCircle, Cpu, Download, RefreshCw, ShieldCheck, HardDrive, Globe, Clock, Sparkles, Type, FolderOpen, ScanLine, Archive, SlidersHorizontal, Smartphone, Copy, Keyboard, Droplets, Waves, Play, Gauge, LayoutDashboard } from 'lucide-react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { scannerApi, systemApi, creatorsApi, companionApi, themePacksApi } from '../lib/api'
 import { useVaultStore, PALETTES, FONTS, themePackFontOption } from '../store/vault'
@@ -16,6 +16,7 @@ import ModalLayer from '../components/ModalLayer'
 import RootDropdown from '../components/settings/RootDropdown'
 import AITaggingPanel from '../components/ai-tagging/AITaggingPanel'
 import TagRolesPanel from '../components/ai-tagging/TagRolesPanel'
+import HoroscopeSetting from '../components/dashboard/HoroscopeSetting'
 // ── SettingsSection (accordion — mirrors Help.jsx Section) ───────────────────
 function ChangelogBody({ text }) {
   if (!text) return null
@@ -1069,6 +1070,13 @@ export function Settings() {
                             onClick={async () => {
                               setFsMatching(true)
                               try {
+                                // Save first: the script library and later links read the
+                                // saved folder, so matching an unsaved path split the two.
+                                if (fsLibDirty) {
+                                  await systemApi.setFunscriptLibrary(fsLibPath.trim())
+                                  setFsLibDirty(false)
+                                  qc.invalidateQueries({ queryKey: ['system-config'] })
+                                }
                                 await scannerApi.matchFunscripts(fsLibPath.trim())
                                 qc.invalidateQueries({ queryKey: ['scan-status'] })
                                 qc.invalidateQueries({ queryKey: ['task-queue'] })
@@ -1289,6 +1297,10 @@ export function Settings() {
                       </a>
                     )}
                   </div>
+                </SettingsSection>
+
+                <SettingsSection title={t('Dashboard')} icon={LayoutDashboard} accentColor="var(--c-amber)" defaultOpen={false}>
+                  <HoroscopeSetting />
                 </SettingsSection>
               </div>
             )}

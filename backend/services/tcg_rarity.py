@@ -21,6 +21,14 @@ def earned_card_pack_rarity(card) -> str | None:
     if printed == "SSR":
         return "UR"
 
+    # Bond cards have no print rarity; the rarity they show (rarity_class) is
+    # the one packs and grading must use, not their old legacy tier.
+    card_type = card.card_type.value if hasattr(card.card_type, "value") else card.card_type
+    if card_type == "bond":
+        shown = str(card.rarity_class or "").strip().upper()
+        if shown in _PACK_RARITY_SET:
+            return shown
+
     legacy_rarity = card.rarity.value if hasattr(card.rarity, "value") else card.rarity
     mapped = _LEGACY_RARITY_TO_PACK.get(str(legacy_rarity or "").strip().lower())
     if mapped:

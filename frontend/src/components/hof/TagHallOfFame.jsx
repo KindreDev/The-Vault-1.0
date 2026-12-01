@@ -64,9 +64,11 @@ function MediaRow({ title, icon: Icon, items, onClick, t }) {
 
 // Hall of Fame for one tag: the best files, galleries and creators for, say,
 // underboob, scored like the main Hall of Fame and following its period.
-export default function TagHallOfFame({ period, ago = 0, onMediaClick, onGalleryClick, onCreatorClick }) {
+export default function TagHallOfFame({ period, ago = 0, onMediaClick, onGalleryClick, onCreatorClick, initialTag, bare = false }) {
   const t = useT()
-  const [picked, setPicked] = useState(readTag)
+  // initialTag: opened on one specific tag. bare: only the board, no title,
+  // search or taste chips (used under the favorite-tag tabs).
+  const [picked, setPicked] = useState(() => initialTag || readTag())
   const [query, setQuery] = useState('')
   const { data: taste = [] } = useQuery({ queryKey: ['insights', 'taste', 12], queryFn: () => insightsApi.taste(12).then(r => r.data), staleTime: 300000 })
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: () => tagsApi.list().then(r => r.data), staleTime: 300000 })
@@ -85,6 +87,7 @@ export default function TagHallOfFame({ period, ago = 0, onMediaClick, onGallery
 
   return (
     <section>
+      {!bare && (<>
       <div className="flex items-start justify-between gap-4 flex-wrap mb-5">
         <div>
           <div className="flex items-center gap-2.5 text-[24px] font-bold text-white/90">
@@ -132,6 +135,7 @@ export default function TagHallOfFame({ period, ago = 0, onMediaClick, onGallery
           })}
         </div>
       )}
+      </>)}
 
       {!tag ? (
         <p className="text-[16px] text-white/45">{t('Pick a tag to see its Hall of Fame.')}</p>

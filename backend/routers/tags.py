@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import distinct, func, text
+from sqlalchemy import distinct, func, select, text
 from typing import List
 
 from database import get_db
-from models import Tag, image_tags, gallery_tags
+from models import Tag, image_tags, gallery_tags, creator_tags
 from schemas import TagCreate, TagOut, TagUpdate, TagMerge, TagStats
 
 router = APIRouter()
@@ -193,6 +193,7 @@ def delete_tag(tag_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Tag not found")
     db.execute(image_tags.delete().where(image_tags.c.tag_id == tag_id))
     db.execute(gallery_tags.delete().where(gallery_tags.c.tag_id == tag_id))
+    db.execute(creator_tags.delete().where(creator_tags.c.tag_id == tag_id))
     db.delete(tag)
     db.commit()
 
@@ -247,6 +248,13 @@ def merge_tags(data: TagMerge, db: Session = Depends(get_db)):
     db.execute(text("""
         UPDATE gallery_tags SET tag_id = :tgt WHERE tag_id = :src
     """), {"src": data.source_id, "tgt": data.target_id})
+
+    # Same for creator_tags
+    already = select(creator_tags.c.creator_id).where(creator_tags.c.tag_id == data.target_id)
+    db.execute(creator_tags.delete().where(
+        creator_tags.c.tag_id == data.source_id, creator_tags.c.creator_id.in_(already)))
+    db.execute(creator_tags.update().where(creator_tags.c.tag_id == data.source_id)
+               .values(tag_id=data.target_id))
 
     # Recalculate use_count for target
     new_count = db.execute(

@@ -4,7 +4,7 @@ import { Play, Pause, Volume2, VolumeX, Repeat, Repeat1, Shuffle, Zap, Link2, Lo
 import toast from 'react-hot-toast'
 import { deviceService } from '../services/device'
 import { useDeviceStore } from '../store/deviceStore'
-import { imagesApi } from '../lib/api'
+import { funscriptsApi, imagesApi } from '../lib/api'
 import { getSavedVideoVolume, saveVideoVolume } from '../lib/videoVolume'
 import { getSavedVideoLoop, saveVideoLoop, useVideoLoop } from '../lib/videoLoop'
 import { hasNativeVideoBridge, isNativeVideoSource } from '../lib/nativeVideo'
@@ -168,6 +168,20 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
   const [scriptOptions, setScriptOptions] = useState([])
   const [switchingScript, setSwitchingScript] = useState(false)
   const offsetSaveTimer = useRef(null)
+  const scriptFileRef = useRef(null)
+  // Read a picked/dropped file and show the link-confirmation dialog. Shared
+  // by drag-and-drop, the sidebar's browse button and the player's menu.
+  const promptLinkFile = async (file) => {
+    if (!imageId || !file) return
+    try {
+      const content = await file.text()
+      const parsed = JSON.parse(content)
+      if (!Array.isArray(parsed.actions) || parsed.actions.length === 0) throw new Error('no actions')
+      setDroppedScript({ name: file.name, content, parsed })
+    } catch {
+      toast.error(t('Not a valid funscript'))
+    }
+  }
   const dragDepth = useRef(0)
 
   const deviceStatus    = useDeviceStore(s => s.status)
@@ -254,17 +268,7 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
     // Load a File (or File-like) and surface the same link-confirmation
     // dialog used by drag-and-drop, so the sidebar "Load .funscript" button
     // shares one flow with the video-drop path.
-    promptLinkFunscript: async (file) => {
-      if (!imageId || !file) return
-      try {
-        const content = await file.text()
-        const parsed = JSON.parse(content)
-        if (!Array.isArray(parsed.actions) || parsed.actions.length === 0) throw new Error('no actions')
-        setDroppedScript({ name: file.name, content, parsed })
-      } catch {
-        toast.error(t('Not a valid funscript'))
-      }
-    },
+    promptLinkFunscript: (file) => promptLinkFile(file),
   }))
 
   // ── Critical: release video resources on unmount ─────────────────────────
@@ -316,7 +320,9 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
   // Every script this video can play (Main, variants, library picks).
   useEffect(() => {
     let cancelled = false
-    if (!imageId || !funscriptPath) { setScriptOptions([]); return undefined }
+    // Fetched even without an active script: scripts attached earlier stay
+    // choosable after the active one is unlinked.
+    if (!imageId) { setScriptOptions([]); return undefined }
     imagesApi.listFunscripts(imageId)
       .then(r => { if (!cancelled) setScriptOptions(Array.isArray(r.data) ? r.data : []) })
       .catch(() => { if (!cancelled) setScriptOptions([]) })
@@ -327,10 +333,11 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
     if (!imageId) return
     setSwitchingScript(true)
     try {
-      await imagesApi.setActiveFunscript(imageId, { funscript_id: script.funscript_id })
+      await imagesApi.setActiveFunscript(imageId, { funscript_id: script.funscript_id ?? script.id })
       setScriptRevision(value => value + 1)
       onFunscriptChange?.()
-      toast.success(t('Now playing {name}', { name: script.label === 'Main' ? t('Main script') : script.label }))
+      const label = script.label ? (script.label === 'Main' ? t('Main script') : script.label) : (script.title || script.name)
+      toast.success(t('Now playing {name}', { name: label }))
     } catch (err) {
       toast.error(err?.response?.data?.detail || t('Could not switch script'))
     } finally {
@@ -338,12 +345,32 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
     }
   }, [imageId, onFunscriptChange, t])
 
+  // A synced play counts toward the script's play count (Dashboard → Top
+  // funscripts), once per video and script, and only while a device is
+  // connected and following it — the same rule as the Funscripts page player.
+  const countedScriptPlay = useRef(null)
+  const countScriptPlay = useCallback(() => {
+    const id = funscript?.funscript_id
+    const v = videoRef.current
+    if (!id || !v || v.paused) return
+    if (useDeviceStore.getState().status !== 'connected' || !deviceService.isFunscriptActive()) return
+    const key = `${imageId}:${id}`
+    if (countedScriptPlay.current === key) return
+    countedScriptPlay.current = key
+    funscriptsApi.markPlayed(id).catch(() => {})
+  }, [funscript, imageId])
+  const countScriptPlayRef = useRef(countScriptPlay)
+  countScriptPlayRef.current = countScriptPlay
+
   useEffect(() => {
     if (!funscript || !videoRef.current || !deviceSync) return
     deviceService.loadFunscript(funscript, videoRef.current)
     // loadFunscript may have taken control itself (auto-sync) — mirror that so
     // the button shows "Synced" rather than inviting a redundant click.
-    if (deviceService.isFunscriptActive()) setScriptSynced(true)
+    if (deviceService.isFunscriptActive()) {
+      setScriptSynced(true)
+      countScriptPlayRef.current()
+    }
     return () => {
       deviceService.releaseFunscriptControl()
       deviceService.unloadFunscript()
@@ -377,11 +404,12 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
     if (!scriptSynced) {
       deviceService.takeFunscriptControl()
       setScriptSynced(true)
+      countScriptPlay()
     } else {
       deviceService.releaseFunscriptControl()
       setScriptSynced(false)
     }
-  }, [scriptSynced])
+  }, [scriptSynced, countScriptPlay])
 
   const togglePlay = useCallback(() => {
     if (!videoRef.current) return
@@ -393,11 +421,12 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
   const handlePlay = useCallback(() => {
     setPlaying(true)
     deviceService.onVideoPlay()
+    countScriptPlay()
     if (!viewTracked.current && onViewTracked) {
       viewTracked.current = true
       onViewTracked()
     }
-  }, [onViewTracked])
+  }, [onViewTracked, countScriptPlay])
 
   const handlePause = useCallback(() => {
     setPlaying(false)
@@ -580,6 +609,8 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
          onDragOver={e => { if (imageId && isFileDrag(e)) e.preventDefault() }}
          onDragLeave={onScriptDragLeave}
          onDrop={onScriptDrop}>
+      <input ref={scriptFileRef} type="file" accept=".funscript" className="hidden"
+             onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) promptLinkFile(file) }} />
 
       {/* Drop hint */}
       {scriptDrag && (
@@ -771,8 +802,10 @@ const InlineVideoPlayer = forwardRef(function InlineVideoPlayer({
                {funscript && (
                  <FunscriptStatsPill funscript={funscript} duration={duration} />
                )}
-               {funscript && !overrideFunscript && (
-                 <ScriptVariantPicker scripts={scriptOptions} onPick={pickScript} busy={switchingScript} />
+               {imageId && !overrideFunscript && (
+                 <ScriptVariantPicker scripts={scriptOptions} onPick={pickScript} busy={switchingScript}
+                                      onPickLibrary={pickScript}
+                                      onBrowse={() => scriptFileRef.current?.click()} />
                )}
                {funscript && localAxes.length > 1 && (
                  <div className="flex items-center gap-1.5 flex-wrap">

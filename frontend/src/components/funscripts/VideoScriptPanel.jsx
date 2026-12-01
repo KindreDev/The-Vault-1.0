@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, FolderOpen, Library, Search, Trash2, X, Zap } from 'lucide-react'
+import { Check, FolderOpen, Library, Trash2, X, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { funscriptsApi, imagesApi } from '../../lib/api'
+import { imagesApi } from '../../lib/api'
+import ScriptLibraryPicker from './ScriptLibraryPicker'
 import { useT } from '../../i18n'
 import './scriptHeatmap.css'
 
@@ -13,29 +14,6 @@ function formatDuration(seconds) {
 
 const panelButton = 'flex items-center justify-center gap-1.5 w-full py-1.5 rounded-[6px] text-[16px] cursor-pointer'
 const quiet = { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.6)', border: '0.5px solid rgba(255,255,255,0.1)' }
-
-function LibraryPicker({ onPick, onClose }) {
-  const t = useT()
-  const [query, setQuery] = useState('')
-  const [debounced, setDebounced] = useState('')
-  useEffect(() => { const timer = setTimeout(() => setDebounced(query.trim()), 250); return () => clearTimeout(timer) }, [query])
-  const { data, isFetching } = useQuery({
-    queryKey: ['funscript-picker', debounced],
-    queryFn: () => funscriptsApi.list({ search: debounced || undefined, limit: 30, sort: debounced ? 'name' : 'added', direction: debounced ? 'asc' : 'desc', health: 'healthy' }).then(r => r.data?.items || []),
-    staleTime: 30000,
-  })
-  return <div className="video-script-picker">
-    <div className="video-script-picker-head"><span>{t('Pick from your library')}</span><button type="button" onClick={onClose} aria-label={t('Close')}><X size={14} /></button></div>
-    <label className="video-script-search"><Search size={14} /><input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Search scripts…')} aria-label={t('Search scripts')} /></label>
-    <div className="video-script-results">
-      {(data || []).map(script => <button type="button" key={script.id} onClick={() => onPick(script)}>
-        <b title={script.name}>{script.title || script.name}</b>
-        <small>{[formatDuration(script.duration), script.creator, script.source_image ? t('linked to {name}', { name: script.source_image.filename }) : null].filter(Boolean).join(' · ')}</small>
-      </button>)}
-      {!isFetching && !(data || []).length && <div className="video-script-empty">{t('No scripts found')}</div>}
-    </div>
-  </div>
-}
 
 /**
  * Script controls for a video in the viewer sidebar: which script is active
@@ -51,7 +29,7 @@ export default function VideoScriptPanel({ image, playerRef, invalidateKey }) {
   const { data: scripts = [] } = useQuery({
     queryKey: ['video-scripts', image.id, image.funscript_path],
     queryFn: () => imagesApi.listFunscripts(image.id).then(r => Array.isArray(r.data) ? r.data : []),
-    enabled: Boolean(image.funscript_path),
+    enabled: Boolean(image.is_video ?? true),
     staleTime: 15000,
   })
   useEffect(() => { setPicking(false) }, [image.id])
@@ -97,7 +75,7 @@ export default function VideoScriptPanel({ image, playerRef, invalidateKey }) {
             <Zap size={16} className="flex-shrink-0" /> <span className="truncate" title={image.funscript_path}>{active ? (active.label === 'Main' ? t('Main script') : active.label) : t('Script attached')}</span>
           </div>
         : <div className="text-[16px] text-[rgba(255,255,255,0.25)]">{t('No script attached')}</div>}
-      {scripts.length > 1 && <div className="video-script-list" role="radiogroup" aria-label={t('Scripts for this video')}>
+      {(scripts.length > 1 || (scripts.length === 1 && !scripts[0].active)) && <div className="video-script-list" role="radiogroup" aria-label={t('Scripts for this video')}>
         {scripts.map(script => <button type="button" key={script.funscript_id} role="radio" aria-checked={script.active} disabled={busy}
           className={script.active ? 'is-active' : ''}
           onClick={() => !script.active && activate({ funscript_id: script.funscript_id }, script.label === 'Main' ? t('Main script') : script.label)}>
@@ -106,9 +84,9 @@ export default function VideoScriptPanel({ image, playerRef, invalidateKey }) {
         </button>)}
       </div>}
       {picking
-        ? <LibraryPicker onClose={() => setPicking(false)} onPick={script => activate({ funscript_id: script.id }, script.title || script.name)} />
-        : <button type="button" onClick={() => setPicking(true)} className={panelButton} style={quiet}><Library size={13} /> {t('Choose from library')}</button>}
-      <button type="button" onClick={() => fileRef.current?.click()} className={panelButton} style={quiet}><FolderOpen size={13} /> {t('Load .funscript')}</button>
+        ? <ScriptLibraryPicker busy={busy} onClose={() => setPicking(false)} onPick={script => activate({ funscript_id: script.id }, script.title || script.name)} />
+        : <button type="button" onClick={() => setPicking(true)} className={panelButton} style={quiet}><Library size={13} /> {t('Choose from repository / library')}</button>}
+      <button type="button" onClick={() => fileRef.current?.click()} className={panelButton} style={quiet}><FolderOpen size={13} /> {t('Browse for a .funscript file')}</button>
       {image.funscript_path && <div className="flex gap-1.5">
         <button type="button" onClick={() => unlink(false)}
           className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-[6px] text-[16px] cursor-pointer"

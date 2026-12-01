@@ -27,6 +27,7 @@ def list_funscripts(
     tag: Optional[str] = None,
     compatibility: Optional[str] = None,
     health: Optional[str] = None,
+    scope: Optional[str] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
@@ -48,6 +49,14 @@ def list_funscripts(
         query = query.filter(Funscript.is_favorite == favorite)
     if health:
         query = query.filter(Funscript.health_status == health)
+    if scope == "repository":
+        # Only scripts stored under the Settings script repository folder.
+        root = service.repository_root()
+        if not root:
+            query = query.filter(False)
+        else:
+            prefix = os.path.abspath(root).rstrip("\\/").lower() + os.sep
+            query = query.filter(func.lower(Funscript.path).startswith(prefix, autoescape=True))
     if tag:
         query = query.filter(Funscript.tags.any(func.lower(Tag.name) == tag.strip().lower()))
     if compatibility:
@@ -319,6 +328,7 @@ def mark_funscript_played(funscript_id: int, db: Session = Depends(get_db)):
     if not script:
         raise HTTPException(404, "Funscript not found")
     script.last_played_at = func.now()
+    script.play_count = (script.play_count or 0) + 1
     db.commit()
     return {"id": script.id, "last_played_at": script.last_played_at}
 

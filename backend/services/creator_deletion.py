@@ -11,12 +11,14 @@ from models import (
     Card,
     CompanionConfig,
     Creator,
+    CreatorLink,
     Gallery,
     GroupMember,
     HofCategoryAward,
     HofCrown,
     SessionLog,
     SimRelationship,
+    creator_tags,
     gallery_creators,
     image_creators,
 )
@@ -52,6 +54,10 @@ def delete_creator_record(db: Session, creator: Creator) -> None:
         (SimRelationship.subject_id == creator_id) | (SimRelationship.target_id == creator_id)
     ))
     db.execute(delete(GroupMember).where(GroupMember.creator_id == creator_id))
+    db.execute(delete(creator_tags).where(creator_tags.c.creator_id == creator_id))
+    db.execute(delete(CreatorLink).where(
+        (CreatorLink.from_id == creator_id) | (CreatorLink.to_id == creator_id)
+    ))
 
     # Expire cached relationships so the ORM delete does not touch galleries.
     db.expire(creator)

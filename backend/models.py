@@ -37,6 +37,16 @@ gallery_creators = Table(
     Column("creator_id", Integer, ForeignKey("creators.id"), primary_key=True),
 )
 
+# ── Many-to-many: creators <-> tags (hand-set labels for what she makes) ──────
+# Shares the tags table with galleries and files, so "latex" means the same
+# thing everywhere. Cascades so tag cleanups and creator deletes never trip
+# the foreign key.
+creator_tags = Table(
+    "creator_tags", Base.metadata,
+    Column("creator_id", Integer, ForeignKey("creators.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id",     Integer, ForeignKey("tags.id",     ondelete="CASCADE"), primary_key=True, index=True),
+)
+
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 class CreatorType(str, enum.Enum):
@@ -149,6 +159,27 @@ class Creator(Base):
         secondary="gallery_creators",
         back_populates="creators",
     )
+    tags = relationship("Tag", secondary=creator_tags, order_by="Tag.name")
+
+
+# ── Real-world links between creators (friends, partners, OCs) ─────────────────
+class CreatorLink(Base):
+    """A link the user sets by hand between two creators/characters.
+
+    Not Drama Mode: sim_relationships holds simulated feelings that change on
+    their own; these are facts the user knows. Symmetric kinds (friend,
+    partner, agency) are stored with from_id < to_id. "oc" is directional:
+    to_id is the original character that from_id made.
+    """
+    __tablename__ = "creator_links"
+    __table_args__ = (UniqueConstraint("from_id", "to_id", "kind", name="uq_creator_link"),)
+
+    id         = Column(Integer, primary_key=True, index=True)
+    from_id    = Column(Integer, ForeignKey("creators.id", ondelete="CASCADE"), nullable=False, index=True)
+    to_id      = Column(Integer, ForeignKey("creators.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind       = Column(String, nullable=False)    # friend | partner | agency | oc
+    note       = Column(String, nullable=True)
+    created_at = Column(DateTime, default=func.now())
 
 
 # ── Library Root ───────────────────────────────────────────────────────────────
@@ -257,6 +288,7 @@ class Gallery(Base):
 
     description   = Column(Text, default="")
     rating        = Column(Float, default=0.0)
+    rated_at      = Column(DateTime, nullable=True)  # last time the rating was set
     cum_count     = Column(Integer, default=0)
     edge_count    = Column(Integer, default=0)   # lifetime, never resets
     view_count    = Column(Integer, default=0)
@@ -324,6 +356,7 @@ class Image(Base):
     preview_path  = Column(String, nullable=True)      # animated preview
 
     rating        = Column(Float, default=0.0)
+    rated_at      = Column(DateTime, nullable=True)  # last time the rating was set
     notes         = Column(Text, default="")
     cum_count     = Column(Integer, default=0)
     edge_count    = Column(Integer, default=0)   # lifetime, never resets
@@ -366,6 +399,9 @@ class Image(Base):
     # The gap between them is your acquisition lag.
     file_modified_at = Column(DateTime, nullable=True)   # on-disk mtime, populated by scanner
     file_created_at  = Column(DateTime, nullable=True)   # on-disk ctime/birthtime
+    # EXIF camera make/model. NULL = never read; "" = read, the file has none.
+    camera_make      = Column(String, nullable=True)
+    camera_model     = Column(String, nullable=True)
     created_at       = Column(DateTime, default=func.now())
 
     gallery          = relationship("Gallery", back_populates="images")
@@ -505,6 +541,7 @@ class Funscript(Base):
     rating             = Column(Float, default=0.0)
     notes              = Column(Text, default="")
     last_played_at     = Column(DateTime, nullable=True)
+    play_count         = Column(Integer, default=0, nullable=False)  # times started from the player
     created_at         = Column(DateTime, default=func.now())
     updated_at         = Column(DateTime, default=func.now(), onupdate=func.now())
 
@@ -1583,6 +1620,18 @@ class CompanionConfig(Base):
     created_at        = Column(DateTime, default=func.now())
 
     active_persona = relationship("Creator", foreign_keys=[active_persona_id])
+
+
+class DashboardPrefs(Base):
+    """Single-row Dashboard preferences: section layout and the horoscope."""
+    __tablename__ = "dashboard_prefs"
+
+    id               = Column(Integer, primary_key=True, default=1)
+    layout_json      = Column(Text, nullable=True)            # null = default layout
+    horoscope_source = Column(String, default="templates", nullable=False)  # templates | erika
+    horoscope_date   = Column(String, nullable=True)          # YYYY-MM-DD of the cached reading
+    horoscope_text   = Column(Text, nullable=True)
+    updated_at       = Column(DateTime, default=func.now(), onupdate=func.now())
 
 
 class CompanionMessage(Base):

@@ -285,6 +285,13 @@ export const creatorsApi = {
   showcaseEligible:  (id, slot)         => api.get(`/creators/${id}/showcase/eligible`, { params: { slot } }),
   showcaseSet:       (id, slot, invId)  => api.put(`/creators/${id}/showcase/${slot}`, { inventory_id: invId }),
   showcaseClear:     (id, slot)         => api.delete(`/creators/${id}/showcase/${slot}`),
+  // Creator tags (hand-set) and connections (links + shared galleries)
+  tagOptions:        ()                 => api.get('/creators/tag-options'),
+  setTags:           (id, tags)         => api.put(`/creators/${id}/tags`, { tags }),
+  tagSuggestions:    (id)               => api.get(`/creators/${id}/tag-suggestions`),
+  connections:       (id)               => api.get(`/creators/${id}/connections`),
+  addLink:           (id, otherId, kind, note) => api.post(`/creators/${id}/links`, { other_id: otherId, kind, note }),
+  deleteLink:        (linkId)           => api.delete(`/creators/links/${linkId}`),
 }
 
 // ── Images ────────────────────────────────────────────────────────────────────
@@ -547,11 +554,27 @@ export const insightsApi = {
   top:        (limit = 8)            => api.get('/insights/top', { params: { limit } }),
   trending:   (limit = 8, days = 7)  => api.get('/insights/trending', { params: { limit, days } }),
   together:   (limit = 8)            => api.get('/insights/together', { params: { limit }, timeout: 150000 }),
-  forYou:     (limit = 24, seed = 0, media = 'all') => api.get('/insights/for-you', { params: { limit, seed, media } }),
-  hiddenGems: (limit = 12)           => api.get('/insights/hidden-gems', { params: { limit } }),
+  // Taste picks can take a while cold (tag scoring over the whole library).
+  forYou:     (limit = 24, seed = 0, media = 'all') => api.get('/insights/for-you', { params: { limit, seed, media }, timeout: 120000 }),
+  hiddenGems: (limit = 12)           => api.get('/insights/hidden-gems', { params: { limit }, timeout: 120000 }),
   similar:    (imageId, limit = 24)  => api.get(`/insights/similar/${imageId}`, { params: { limit } }),
   tagHof:     (tagId, period = 'all', limit = 15, ago = 0) => api.get(`/insights/tag-hof/${tagId}`, { params: { period, limit, ago } }),
   spiceOrder: (imageIds)             => api.post('/insights/spice-order', { image_ids: imageIds }),
+  tagRanking: (period = 'all', ago = 0, limit = 30) => api.get('/insights/tag-ranking', { params: { period, ago, limit }, timeout: 120000 }),
+  subscriptionPeriods: ()            => api.get('/insights/subscription-periods'),
+  subscriptionPeriodHof: (year, month, period = 'all', ago = 0, limit = 30) =>
+    api.get('/insights/subscription-period-hof', { params: { year, month, period, ago, limit }, timeout: 120000 }),
+}
+
+// ── Dashboard: layout, prefs and optional widgets ─────────────────────────────
+export const dashboardApi = {
+  layout:       ()        => api.get('/dashboard/layout'),
+  saveLayout:   (layout)  => api.put('/dashboard/layout', { layout }),
+  prefs:        ()        => api.get('/dashboard/prefs'),
+  updatePrefs:  (data)    => api.patch('/dashboard/prefs', data),
+  horoscope:    ()        => api.get('/dashboard/horoscope', { timeout: 150000 }),
+  // Widget feeds by path, e.g. widget('on-this-day', { seed, limit }).
+  widget:       (path, params = {}) => api.get(`/dashboard/${path}`, { params, timeout: 60000 }),
 }
 
 // ── TCG: Cards ────────────────────────────────────────────────────────────────

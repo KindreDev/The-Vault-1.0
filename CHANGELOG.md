@@ -15,23 +15,70 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 ## [Unreleased]
 
 ### Added
-- Funscript heatmaps in the EroScripts style (colour = speed, height = stroke range) in the Funscripts library, the standalone player and the video player. In the video player you can click the heatmap to seek and hover it to see time and speed.
-- Videos can have several scripts (Main, soft, Master…). Switch between them from the player or the viewer sidebar, or pick any script from your library.
-- Funscripts library: video thumbnail, creator and gallery on every row; the script's own title, creator, tags and links; notes; "Needs a video" (link a script to a video with name suggestions) and "Duplicates" tabs; Date added, Stroke depth, Coverage and more sorts; playlists that keep their own order, with rename, drag to reorder, and Play all.
-- Standalone player: queues play through, controls for speed, stroke range, intensity, A-B loop and axes, a live stroke preview, and preview playback when no device is connected.
+- Added tags to creator profiles, now you can label a creator by the content she makes, get tag suggestions from her files, and filter or search the Creators list by those tags.
+- Added a Connections section to creator profiles, now you can link creators as friends, partners, same agency, or an artist and her original character, and see which creators share the most galleries with her.
+- Added brand-new cards to monthly TCG releases, now about 30% of each release is first-ever cards from the content you paid for two months earlier (October content in the December release, in its own set named after that month) and about 15% is first-ever cards from older pictures that never had a card.
+- Added a quality ranking to brand-new TCG cards, now their rarity comes from your starred and favourite tags, rare tags, how much you enjoy the creator, resolution and camera, plus some luck, with pictures from BTS, backstage, phone and Mobile folders ranked lower.
+- Added an Edit mode to the Dashboard, now you can hide, show and reorder every section, pick 1, 2 or 3 rows for card rows, and your layout is saved with your Vault data.
+- Added optional Dashboard widgets, now you can turn on On this day, Forgotten favorites, Unfinished galleries, Never touched, Tag of the day, New from favorites, Neglected creators, Recently rated, Unplayed scripted videos, Top funscripts, Gooner horoscope, Device status, DM pings, VaultGram, Pack timer, Collection progress, Newest pulls and Disk usage. They are all off until you add them.
+- Added a row picker to the Dashboard's Discover section, now it can show 1, 2 or 3 rows of cards.
+- Added a Gooner horoscope choice to Settings → Appearance → Dashboard, now the daily reading comes from offline templates or is written by Erika through Ollama.
+- Added a Subscription period Hall of Fame, now you can pick a paid month and see its most gooned photos, videos and galleries for any Hall of Fame period.
+- Added favorite tag Halls of Fame, now every tag you favorite gets its own board with its best creators, photos, videos and galleries.
 
 ### Changed
-- Video thumbnails show their length instead of a play icon.
-- Intensity, Focus and Range labels now actually spread scripts out, and the video player shows the same action and speed numbers as the library.
-- The sync offset is saved per video in the Vault (up to ±10 s) instead of in the browser.
-- Analyze repository now also links repository scripts to videos with the same name, and skips files that haven't changed.
+- Changed how Hall of Fame and Bond cards drop from boosters, now every booster has the same small chance per card slot to give one, and it's always one you don't own yet.
+- Changed gallery date detection to check every parent folder up to the library folder, now a month and year several folders above the pictures sets the gallery's period.
+- Changed New gallery to create a real folder on disk, now you pick the folder it goes in and can move files into the new gallery straight away.
+- Changed video thumbnails to skip black frames, now a video that opens on a black screen or a fade-in gets a cover from later in the video.
+- Changed the Tag Hall of Fame to rank tags against each other on a podium, now clicking a tag opens its own board of best files, galleries and creators.
+- Changed funscript play counts to include videos, now playing a video synced to your device counts as a play of its script.
+- Changed Hidden gems in Discover to rank galleries by how much of each gallery matches your taste, now small sets full of your kind of thing beat huge folders.
+- Changed gallery star ratings to bigger stars on gallery cards and in the gallery header.
 
 ### Fixed
-- Moving, merging or rescanning videos no longer pulls scripts out of the script repository, drops repository links, or leaves multi-axis and variant files behind.
-- Favorites, ratings, tags and playlist entries now follow a script when its file moves.
-- Scripts longer than about 2 h 45 min no longer stop after a few seconds in the standalone player.
-- Unlinking a script now removes the funscripted tag.
-- In the desktop app, a T-Code device (SR1) no longer stutters while you browse, tag or otherwise keep the Vault busy: its output now runs in its own process.
+- Fixed a bug where Hall of Fame and Bond cards filled most R pulls and many SR pulls in monthly release boosters.
+- Fixed a bug where the Founder Choice Booster could target Bond cards, giving a guaranteed Bond card in every pack.
+- Fixed a bug where some Bond cards counted as a different rarity in boosters and grading than the rarity shown on the card.
+- Fixed a bug where galleries made with New gallery had no folder, so Relocate said there was nothing to move and files couldn't be moved into them. Relocate now gives them a real folder.
+- Fixed a bug where the Creators list and "Photos" sort left out files linked to a creator one by one, so the counts didn't match the creator's profile.
+- Fixed a bug where AI Tag on a creator's profile skipped files linked to her one by one, so a creator with no galleries had nothing to tag.
+- Fixed a bug where the Franchise and creator type filters in Photos and Videos left out files linked to a character one by one, so some franchises showed few or no results.
+- Fixed a bug where For you and Hidden gems on the Dashboard said they were empty while their picks were still loading, and stayed empty when loading took too long.
+- Fixed a bug where videos in For you on the Dashboard showed no duration.
+
+## [2.1.0] - 2026-11-24
+
+### Added
+- Added funscript heatmaps to the Funscripts library, the standalone player and the video player, now each script shows a band coloured by speed with its stroke line underneath. Hover a heatmap to see the time and speed there; in the video player, click it to jump to that point.
+- Added support for several scripts per video, now a video can keep its main script, variants saved next to it (like `clip.soft.funscript`) and scripts picked from your library, and you can switch between them from the video player or the viewer sidebar.
+- Added a script menu to the video player, now you can link a script from your script repository, from all your scripts, or by browsing for a file, even when the video has no script yet.
+- Added video, creator and gallery details to the Funscripts library, now each row shows the video's thumbnail, creator and gallery, plus the title, creator, tags and links saved inside the script file, and you can write notes on a script.
+- Added "Needs a video" and "Duplicates" tabs to the Funscripts library, now you can link scripts to videos with suggested matches and find copies of the same script.
+- Added Date added, Stroke depth, Coverage, Axis count and Script creator sorts to the Funscripts library.
+- Added rename, drag to reorder and Play all to script playlists, now a playlist keeps the order you set.
+- Added speed, stroke range, intensity, A-B loop and per-axis controls to the standalone player, plus a live stroke preview and a preview mode that plays without a device connected.
+- Added a calendar button to the Hall of Fame period arrows, now you can jump straight to any past day, week or month.
+- Added Set as cover for videos, now a video's thumbnail can be used as a gallery's cover.
+
+### Changed
+- Changed video thumbnails to show the video's length in the top-right corner instead of a play icon.
+- Changed the standalone player's queue to play through, now the next script starts when one ends.
+- Changed the sync offset to be saved per video in the Vault instead of in the browser, with a range of up to ±10 s.
+- Changed "Analyze repository" on the Funscripts page to also link repository scripts to videos with the same name and to skip files that haven't changed since the last run.
+- Changed library scans, folder scans and "Match funscripts now" in Settings to also link new videos to repository scripts with the same name and add new repository scripts to the Funscripts library. "Match funscripts now" also saves the folder first if you changed it.
+- Changed automatic script matching to skip a script that runs more than 10 s past the end of the video with the same name.
+
+### Fixed
+- Fixed a bug where moving, merging or rescanning videos moved scripts out of the script repository, dropped links to repository scripts, and left axis files (`.roll`, `.twist` …) and variant scripts behind.
+- Fixed a bug where a script lost its favourite, rating, tags, notes and playlist entries when its file moved.
+- Fixed a bug where scripts longer than about 2 h 46 min stopped after a few seconds in the standalone player.
+- Fixed an issue with the Intensity, Focus and Range labels where nearly every script was labelled Intense, High-zone and Full-range.
+- Fixed an issue with the video player where its action count and speeds could differ from the Funscripts library's numbers for the same script.
+- Fixed a bug where unlinking a script did not remove the video's "funscripted" tag.
+- Fixed a bug where loading or dropping a .funscript that is already in your script repository saved a second copy named after the video.
+- Fixed a bug where the Dashboard briefly said "Your vault is empty" while it was still loading.
+- Fixed a bug where a T-Code device (SR1) stuttered in the desktop app while the Vault was busy, for example while browsing or tagging.
 
 ## [2.0.8] - 2026-11-12
 

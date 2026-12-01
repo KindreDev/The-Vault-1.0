@@ -699,6 +699,9 @@ def video_payload(image: Image) -> dict:
 # ── Repository matching ───────────────────────────────────────────────────────
 
 _COPY_SUFFIX = re.compile(r"\s*\(\d+\)$")
+# How far a script may run past the end of a same-name video and still be
+# auto-linked (scripts often end a few seconds after the last frame).
+MATCH_DURATION_SLACK_S = 10.0
 
 
 def plan_repository_matches(db: Session, root: str) -> tuple[list[tuple[Image, str]], list[str]]:
@@ -708,12 +711,13 @@ def plan_repository_matches(db: Session, root: str) -> tuple[list[tuple[Image, s
     if not root or not os.path.isdir(root):
         return [], []
     scripts: dict[str, str] = {}
-    for path in sorted(_repository_paths(root)):
-        if files.is_axis_file(path):
-            continue
-        stem = files.script_stem(path).lower()
-        scripts.setdefault(stem, path)
-        scripts.setdefault(_COPY_SUFFIX.sub("", stem), path)
+    candidates = [path for path in sorted(_repository_paths(root)) if not files.is_axis_file(path)]
+    # Exact names first, so "clip.funscript" always beats "clip (1).funscript"
+    # for clip.mp4; a copy-suffixed name only fills a name nothing else has.
+    for path in candidates:
+        scripts.setdefault(files.script_stem(path).lower(), path)
+    for path in candidates:
+        scripts.setdefault(_COPY_SUFFIX.sub("", files.script_stem(path).lower()), path)
     by_name: dict[str, list[Image]] = {}
     for video in db.query(Image).filter(Image.is_video == True).all():  # noqa: E712
         if video.funscript_path and os.path.isfile(video.funscript_path):
@@ -722,11 +726,22 @@ def plan_repository_matches(db: Session, root: str) -> tuple[list[tuple[Image, s
         if base in scripts:
             by_name.setdefault(base, []).append(video)
     matches, ambiguous = [], []
+    durations = {files.key(row.path): row.duration for row in db.query(Funscript.path, Funscript.duration).all()}
     for base, videos in by_name.items():
-        if len(videos) == 1:
-            matches.append((videos[0], scripts[base]))
-        else:
+        if len(videos) != 1:
             ambiguous.append(os.path.basename(scripts[base]))
+            continue
+        video, path = videos[0], scripts[base]
+        # Same name is not proof: a script that runs well past the end of the
+        # video belongs to another video (a 93 s script on a 14 s clip).
+        # Shorter scripts are normal (partial scripts), so only longer is refused.
+        script_len = durations.get(files.key(path))
+        if script_len is None:
+            script_len = analyse_path(path).get("duration")
+        if video.duration and script_len and script_len > video.duration + MATCH_DURATION_SLACK_S:
+            ambiguous.append(f"{os.path.basename(path)} (script is longer than {os.path.basename(video.file_path or '')})")
+            continue
+        matches.append((video, path))
     return matches, ambiguous
 
 
@@ -737,6 +752,50 @@ def match_repository(db: Session) -> dict:
         link_image(db, video, path)
     db.commit()
     return {"matched": len(matches), "ambiguous": ambiguous}
+
+
+def sync_repository(db: Session, root: Optional[str] = None) -> dict:
+    """Link unambiguous repository matches, then index every repository script
+    so new files show in the script library without pressing Analyze.
+    Unchanged files are skipped by their mtime, so this is cheap to repeat."""
+    root = repository_root() if root is None else (root or "").strip()
+    if not root or not os.path.isdir(root):
+        return {"matched": 0, "ambiguous": [], "indexed": 0, "repository": None}
+    matches, ambiguous = plan_repository_matches(db, root)
+    for video, path in matches:
+        link_image(db, video, path)
+    indexed = reindex(db, sorted(_repository_paths(root)), commit=False)
+    db.commit()
+    return {"matched": len(matches), "ambiguous": ambiguous,
+            "indexed": indexed["indexed"], "repository": root}
+
+
+def _content_key(data: bytes) -> str:
+    """Hash that ignores a UTF-8 BOM and CRLF vs LF line endings."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def find_repository_copy(content: str, root: Optional[str] = None) -> Optional[str]:
+    """A repository script whose content equals ``content``, if one exists.
+    Used so linking a script picked from the repository reuses that file
+    instead of writing a second copy named after the video."""
+    root = repository_root() if root is None else (root or "").strip()
+    if not root or not os.path.isdir(root):
+        return None
+    wanted = _content_key(content.encode("utf-8"))
+    for path in sorted(_repository_paths(root)):
+        if files.is_axis_file(path):
+            continue
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except OSError:
+            continue
+        if _content_key(data) == wanted:
+            return path
+    return None
 
 
 # ── Index ─────────────────────────────────────────────────────────────────────

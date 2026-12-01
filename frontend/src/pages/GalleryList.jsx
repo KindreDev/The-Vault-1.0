@@ -27,6 +27,7 @@ import { useAllCreators } from '../hooks/useAllCreators'
 import GalleryContextMenu from '../components/GalleryContextMenu'
 import RelocateModal from '../components/RelocateModal'
 import FolderPicker from '../components/FolderPicker'
+import CreateGalleryModal from '../components/CreateGalleryModal'
 import GalleryPagination from '../components/GalleryPagination'
 import { useT } from '../i18n'
 import { tagTokensFromParams, tagTokensToParams, tagTokenKey } from '../lib/tagFilters'
@@ -59,55 +60,6 @@ const SORT_OPTIONS = [
 
 const PAGE_SIZES = [25, 50, 100, 250]
 const DEFAULT_PAGE_SIZE = 100
-
-// ── Create gallery modal ───────────────────────────────────────────────────────
-function CreateGalleryModal({ onClose }) {
-  const t = useT()
-  const [name, setName] = useState('')
-  const qc = useQueryClient()
-
-  const createMutation = useMutation({
-    mutationFn: () => galleriesApi.create({ name: name.trim() }),
-    onSuccess: () => {
-      toast.success(t('Gallery "{name}" created!', { name }))
-      qc.invalidateQueries({ queryKey: ['galleries'] })
-      onClose()
-    },
-    onError: (err) => toast.error(err.response?.data?.detail || t('Failed to create gallery')),
-  })
-
-  const submit = () => { if (name.trim()) createMutation.mutate() }
-
-  return (
-    <ModalLayer><div className="fixed inset-0 z-50 flex items-center justify-center animate-fade-in" style={{ background: 'rgba(0,0,0,0.7)' }}
-         onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="rounded-[14px] p-5 w-80 animate-modal-pop shadow-2xl" style={{ background: '#1e1e1e', border: '0.5px solid rgba(255,255,255,0.15)' }}>
-        <div className="text-[17px] font-medium text-[rgba(255,255,255,0.9)] mb-4 flex items-center gap-2">
-          <FolderPlus size={14} style={{ color: 'var(--c-accent)' }} /> {t('New gallery')}
-        </div>
-        <input
-          autoFocus value={name} onChange={e => setName(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') onClose() }}
-          placeholder={t('Gallery name…')}
-          className="w-full px-3 py-2 rounded-[8px] text-[14px] outline-none mb-4"
-          style={{ background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.85)', border: '0.5px solid rgba(255,255,255,0.15)' }}
-        />
-        <div className="flex gap-2 justify-end">
-          <button type="button" onMouseDown={onClose}
-                  className="px-3 py-1.5 rounded-full text-[13px] cursor-pointer"
-                  style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.5)' }}>
-            {t('Cancel')}
-          </button>
-          <button type="button" onMouseDown={submit} disabled={!name.trim() || createMutation.isPending}
-                  className="px-3 py-1.5 rounded-full text-[13px] font-medium cursor-pointer disabled:opacity-40"
-                  style={{ background: 'color-mix(in srgb, var(--c-accent) 30%, transparent)', color: 'var(--c-accent-text)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 50%, transparent)' }}>
-            {createMutation.isPending ? t('Creating…') : t('Create')}
-          </button>
-        </div>
-      </div>
-    </div></ModalLayer>
-  )
-}
 
 // ── Rename folder on disk modal ────────────────────────────────────────────────
 function RenameFolderModal({ gallery, onClose }) {
@@ -170,34 +122,39 @@ function StarRating({ value = 0, onRate, className = '' }) {
   const [hovered, setHovered] = useState(0)
   return (
     <div
-      className={`flex gap-0.5 items-center ${className}`}
+      className={`flex items-center w-full ${className}`}
       onMouseLeave={() => setHovered(0)}
       onMouseDown={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}>
-      {[1,2,3,4,5,6,7,8,9,10].map(n => {
-        const filled = hovered ? n <= hovered : n <= value
-        return (
-          <button
-            key={n}
-            type="button"
-            onMouseEnter={() => setHovered(n)}
-            onMouseDown={e => {
-              e.stopPropagation()
-              onRate(value === n ? 0 : n)
-            }}
-            className="cursor-pointer p-0.5 transition-transform hover:scale-125"
-            title={t('Rate {level} out of 10', { level: n })}>
-            <Star
-              size={9}
-              fill={filled ? (hovered ? 'color-mix(in srgb, var(--c-amber) 70%, transparent)' : 'var(--c-amber)') : 'none'}
-              stroke={filled ? 'var(--c-amber)' : 'rgba(255,255,255,0.2)'}
-              strokeWidth={1.5}
-            />
-          </button>
-        )
-      })}
+      {/* Stars share the card's width and cap at 17px, so all ten fit on the
+          smallest card size and read clearly on big ones. */}
+      <div className="flex items-center flex-1 min-w-0" style={{ maxWidth: 210 }}>
+        {[1,2,3,4,5,6,7,8,9,10].map(n => {
+          const filled = hovered ? n <= hovered : n <= value
+          return (
+            <button
+              key={n}
+              type="button"
+              onMouseEnter={() => setHovered(n)}
+              onMouseDown={e => {
+                e.stopPropagation()
+                onRate(value === n ? 0 : n)
+              }}
+              className="cursor-pointer transition-transform hover:scale-125 flex items-center justify-center min-w-0"
+              style={{ flex: '1 1 0', padding: '3px 1px' }}
+              title={t('Rate {level} out of 10', { level: n })}>
+              <Star
+                style={{ width: '100%', maxWidth: 17, height: 'auto' }}
+                fill={filled ? (hovered ? 'color-mix(in srgb, var(--c-amber) 70%, transparent)' : 'var(--c-amber)') : 'none'}
+                stroke={filled ? 'var(--c-amber)' : 'rgba(255,255,255,0.25)'}
+                strokeWidth={1.6}
+              />
+            </button>
+          )
+        })}
+      </div>
       {value > 0 && !hovered && (
-        <span className="text-[16px] ml-0.5" style={{ color: 'var(--c-amber)' }}>{value}</span>
+        <span className="text-[16px] font-semibold ml-1.5 flex-shrink-0" style={{ color: 'var(--c-amber)' }}>{value}</span>
       )}
     </div>
   )

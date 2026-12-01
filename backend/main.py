@@ -230,6 +230,7 @@ from routers.companion import router as companion_router
 from routers.showcase import router as showcase_router
 from routers.recap import router as recap_router
 from routers.insights import router as insights_router
+from routers.dashboard import router as dashboard_router
 from routers.relocate import router as relocate_router
 from routers.curation import router as curation_router
 from routers.masks import router as masks_router
@@ -268,6 +269,10 @@ def _migrate_add_columns():
         "ALTER TABLE images ADD COLUMN duration FLOAT",
         "ALTER TABLE images ADD COLUMN funscript_path VARCHAR",
         "ALTER TABLE images ADD COLUMN notes TEXT DEFAULT ''",
+        # Dashboard widgets: recently rated + top funscripts
+        "ALTER TABLE images ADD COLUMN rated_at DATETIME",
+        "ALTER TABLE galleries ADD COLUMN rated_at DATETIME",
+        "ALTER TABLE funscripts ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0",
         # First-class funscript collection — added after v1 databases existed
         "ALTER TABLE funscripts ADD COLUMN waveform_json TEXT DEFAULT '[]'",
         "ALTER TABLE funscripts ADD COLUMN creator VARCHAR",
@@ -464,6 +469,9 @@ def _migrate_add_columns():
         "CREATE UNIQUE INDEX IF NOT EXISTS ix_hof_ranks_entity ON hof_ranks(entity_type, entity_id)",
         # Almanac — real on-disk acquisition date, alongside the existing mtime
         "ALTER TABLE images ADD COLUMN file_created_at DATETIME",
+        # EXIF camera make/model (phone vs real camera for TCG release rarity)
+        "ALTER TABLE images ADD COLUMN camera_make VARCHAR",
+        "ALTER TABLE images ADD COLUMN camera_model VARCHAR",
         # subject/background mask for card foil effects
         "ALTER TABLE images ADD COLUMN mask_path VARCHAR",
         "ALTER TABLE images ADD COLUMN mask_quality FLOAT",
@@ -1278,6 +1286,7 @@ app.include_router(images.router,        prefix="/api/images",        tags=["ima
 app.include_router(tags.router,          prefix="/api/tags",          tags=["tags"])
 app.include_router(tag_vocab.router,     prefix="/api/tag-vocab",     tags=["tag-vocab"])
 app.include_router(insights_router,      prefix="/api/insights",      tags=["insights"])
+app.include_router(dashboard_router,     prefix="/api/dashboard",     tags=["dashboard"])
 app.include_router(sessions.router,      prefix="/api/sessions",      tags=["sessions"])
 app.include_router(gamification.router,  prefix="/api/gamification",  tags=["gamification"])
 app.include_router(scanner.router,       prefix="/api/scanner",       tags=["scanner"])

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 import hashlib
 import json
+import logging
 import math
 import os
 import random
@@ -37,6 +38,8 @@ from services.personal_value import apply_rarity_floor, evaluate_personal_value,
 from services.tcg_rarity import earned_card_pack_rarity
 from services.tcg_card_profile import card_story, collection_progress, link_label, source_profile
 
+logger = logging.getLogger(__name__)
+
 
 EXPOSURE_VALUES = (
     "Clothed", "Partial", "Implied nude", "Topless", "Bottomless",
@@ -46,6 +49,11 @@ INTENSITY_VALUES = ("Safe", "Suggestive", "Explicit", "Hardcore", "Unknown")
 POLICY_VERSION = "classification-v4"
 V2_SHARD_YIELD = {"C": 2, "R": 5, "SR": 15, "UR": 40, "SPR": 80}
 PACK_RARITIES = ("C", "R", "SR", "UR", "SPR")
+# Chance that a pack slot of this rarity holds one of your earned Hall of Fame
+# or Bond cards that you don't own yet. Fixed per slot, so every pack has the
+# same odds however small its card pool is (a 620-card monthly pool used to
+# make most R pulls Hall of Fame duplicates).
+EARNED_SLOT_CHANCE = {"C": 0.0, "R": 0.06, "SR": 0.08, "UR": 0.10, "SPR": 0.10}
 GENERIC_RELEASE_TEMPLATE_CODES = {"RELEASE-STANDARD", "RELEASE-PREMIUM"}
 FOUNDER_SELECTION_PRODUCT_CODE = "FND-CORE-STD"
 FOUNDER_STANDARD_PRODUCT_CODE = "FND-CORE-STD-PLAIN"
@@ -93,7 +101,7 @@ MONTHLY_RELEASE_SIZE_ANCHORS = (
 )
 MONTHLY_RELEASE_SIZE_FLOOR = 120
 MONTHLY_RELEASE_REFERENCE_TARGET = 620
-MONTHLY_RELEASE_ALGORITHM_VERSION = "release-v6-six-type-mix"
+MONTHLY_RELEASE_ALGORITHM_VERSION = "release-v7-fresh-lanes"
 
 
 def _round_pack_price(value: float) -> int:
@@ -1537,6 +1545,8 @@ def set_description(db: Session, tcg_set: TCGSet) -> str:
             return _CARD_TYPE_DESCRIPTIONS[key]
         if source == "period" and key:
             return f"Cards from shoots in {datetime.strptime(key, '%Y-%m').strftime('%B %Y')}."
+        if source == "fresh" and key:
+            return f"New {datetime.strptime(key, '%Y-%m').strftime('%B %Y')} content, printed for the first time."
         if source == "year" and key:
             return f"The standout cards from {key}."
         if source == "creator" and key.isdigit():
@@ -1672,6 +1682,7 @@ def _matches_theme(candidate: dict, theme: dict) -> bool:
         or (theme["source"] == "cosplay" and f"{candidate.get('creator_id')}:{candidate.get('character_id')}" == theme["key"])
         or (theme["source"] == "collab" and candidate.get("collab_key") == theme["key"])
         or (theme["source"] == "card_type" and candidate.get("card_type") == theme["key"])
+        or (theme["source"] == "fresh" and candidate.get("fresh_period") == theme["key"])
     )
 
 
@@ -1810,17 +1821,27 @@ def _release_type_targets(target: int) -> dict[str, int]:
 
 
 def _select_release_type_candidates(
-    candidates: list[dict], target: int,
+    candidates: list[dict], target: int, forced: list[dict] | None = None,
 ) -> tuple[list[dict], dict[str, int], dict[str, int]]:
-    """Allocate exact family and rarity margins from immutable source printings."""
+    """Allocate exact family and rarity margins from immutable source printings.
+
+    `forced` picks (the fresh and back-catalogue lanes) are always included;
+    the reprint pool fills whatever family and rarity room they leave.
+    """
     requested_targets = _release_type_targets(target)
     rarity_targets = _release_rarity_targets(target)
     rarities = ("C", "R", "SR", "UR")
     families = tuple(requested_targets)
+    forced = list(forced or [])
+    forced_keys = {candidate["source_key"] for candidate in forced}
+    forced_family = Counter(candidate.get("release_type") for candidate in forced)
+    forced_rarity = Counter(str(candidate.get("published_rarity") or "").upper() for candidate in forced)
     cell_candidates = {
         (family, rarity): [] for family in families for rarity in rarities
     }
     for candidate in candidates:
+        if candidate["source_key"] in forced_keys:
+            continue
         family = candidate.get("release_type")
         rarity = str(candidate.get("published_rarity") or "").upper()
         if (family, rarity) in cell_candidates:
@@ -1835,7 +1856,13 @@ def _select_release_type_candidates(
         family: {rarity: len(cell_candidates[(family, rarity)]) for rarity in rarities}
         for family in families
     }
-    family_supply = {family: sum(supply[family].values()) for family in families}
+    family_supply = {family: sum(supply[family].values()) + forced_family[family] for family in families}
+    for family in families:
+        if forced_family[family] > requested_targets[family]:
+            raise ValueError(f"Lane picks exceed the {family} target")
+    for rarity in rarities:
+        if forced_rarity[rarity] > rarity_targets[rarity]:
+            raise ValueError(f"Lane picks exceed the {rarity} target")
     targets = {
         family: min(requested_targets[family], family_supply[family])
         for family in families
@@ -1903,13 +1930,13 @@ def _select_release_type_candidates(
 
     for family_index, family in enumerate(families):
         family_node = family_start + family_index
-        residual[source][family_node] = int(targets[family])
+        residual[source][family_node] = int(targets[family]) - forced_family[family]
         for rarity_index, rarity in enumerate(rarities):
             residual[family_node][rarity_start + rarity_index] = supply[family][rarity]
     for rarity_index, rarity in enumerate(rarities):
-        residual[rarity_start + rarity_index][sink] = int(rarity_targets[rarity])
+        residual[rarity_start + rarity_index][sink] = int(rarity_targets[rarity]) - forced_rarity[rarity]
 
-    required_flow = int(target)
+    required_flow = int(target) - len(forced)
     max_flow = 0
     while max_flow < required_flow:
         parents = [-1] * (sink + 1)
@@ -1941,8 +1968,8 @@ def _select_release_type_candidates(
         max_flow += amount
 
     if (max_flow != required_flow
-            or sum(targets.values()) != required_flow
-            or sum(int(rarity_targets[rarity]) for rarity in rarities) != required_flow):
+            or sum(targets.values()) != int(target)
+            or sum(int(rarity_targets[rarity]) for rarity in rarities) != int(target)):
         raise ValueError(
             "Monthly release sources cannot meet exact family and rarity margins "
             f"(maximum flow {max_flow}/{required_flow}). Supply matrix={json.dumps(supply, sort_keys=True)}; "
@@ -1951,7 +1978,7 @@ def _select_release_type_candidates(
             f"rarity targets={json.dumps({rarity: rarity_targets[rarity] for rarity in rarities}, sort_keys=True)}."
         )
 
-    selected = []
+    selected = list(forced)
     for family_index, family in enumerate(families):
         family_node = family_start + family_index
         for rarity_index, rarity in enumerate(rarities):
@@ -2069,7 +2096,8 @@ def _rebalance_release_rarities(allocated: list[dict], candidates: list[dict], t
             break
         donor_indexes = [
             index for index, donor in enumerate(result)
-            if counts[donor.get("published_rarity")] > requirements.get(donor.get("published_rarity"), 0)
+            if not donor.get("locked")
+            and counts[donor.get("published_rarity")] > requirements.get(donor.get("published_rarity"), 0)
         ]
         replacement_by_donor = {}
         for index in donor_indexes:
@@ -2129,7 +2157,7 @@ def _enforce_release_creator_cap(allocated: list[dict], candidates: list[dict], 
             break
         donor_indexes = [
             index for index, candidate in enumerate(result)
-            if candidate.get("creator_id") == dominant[0]
+            if candidate.get("creator_id") == dominant[0] and not candidate.get("locked")
         ]
         donor_indexes.sort(key=lambda index: (
             result[index].get("lane") == "themed_set",
@@ -2638,8 +2666,42 @@ def draft_release(db: Session, *, year: int, month: int, regenerate: bool = Fals
         collection_size_source=collection_size_source,
     )
     target = release_size["target"]
-    candidates, type_targets, type_supply = _select_release_type_candidates(source_candidates, target)
     requested_type_targets = _release_type_targets(target)
+    lanes = None
+    lane_report: dict = {}
+    try:
+        from services.tcg_release_lanes import ReleaseLanes
+        lanes = ReleaseLanes(
+            db, year=year, month=month, target=target,
+            type_targets=requested_type_targets, rarity_targets=_release_rarity_targets(target),
+            existing_source_keys=set(unique), seed=seed, threshold=settings.ai_confidence_threshold,
+        )
+    except Exception as error:   # new-card lanes must never block a monthly release
+        logger.exception("TCG release lanes unavailable for %s", code)
+        lane_report["error"] = f"{type(error).__name__}: {error}"
+    # Full lanes first; if the reprint pool can't fit around them, shrink, then drop them.
+    for scale in (1.0, 0.5, 0.0):
+        forced = []
+        if lanes is not None and scale > 0:
+            try:
+                forced = lanes.select(scale)
+            except Exception as error:
+                logger.exception("TCG release lanes failed for %s", code)
+                lane_report["error"] = f"{type(error).__name__}: {error}"
+                lanes = None
+        try:
+            candidates, type_targets, type_supply = _select_release_type_candidates(source_candidates, target, forced)
+            break
+        except ValueError as error:
+            if not forced:
+                raise
+            lane_report.setdefault("shrunk", []).append({"scale": scale, "reason": str(error)[:400]})
+    if lanes is not None:
+        lane_report.update(lanes.report)
+    lane_report["printed"] = {
+        "fresh": sum(candidate.get("origin") == "fresh" for candidate in candidates),
+        "back_catalogue": sum(candidate.get("origin") == "back_catalogue" for candidate in candidates),
+    }
     type_target_adjustments = {
         family: {
             "requested": requested_type_targets[family],
@@ -2657,13 +2719,29 @@ def draft_release(db: Session, *, year: int, month: int, regenerate: bool = Fals
             TCGRelease.release_kind == "monthly", TCGRelease.status == "published", TCGRelease.code != code,
         ).all()
     }
-    themes = _theme_proposals(candidates, _json(settings.enabled_theme_sources, []), used_themes)
+    fresh_cards = [candidate for candidate in candidates if candidate.get("origin") == "fresh"]
+    themes = _theme_proposals(
+        [candidate for candidate in candidates if candidate.get("origin") != "fresh"],
+        _json(settings.enabled_theme_sources, []), used_themes,
+    )
 
     allocated = []
     used = set()
-    set_target = max(0, target - min(40, target))
-    per_set = math.ceil(set_target / max(1, len(themes))) if themes else 0
     kept_themes = []
+    # The fresh lane is its own set, named after the paid month it features.
+    if len(fresh_cards) >= MIN_RELEASE_SET_SIZE:
+        fresh_key = fresh_cards[0]["fresh_period"]
+        kept_themes.append({
+            "source": "fresh", "key": fresh_key,
+            "name": datetime.strptime(fresh_key, "%Y-%m").strftime("%B %Y"),
+            "eligible": len(fresh_cards),
+            "confidence": round(sum(c["confidence"] for c in fresh_cards) / len(fresh_cards), 3),
+        })
+    for candidate in sorted(fresh_cards, key=lambda item: (-item["engagement"], item["source_key"])):
+        allocated.append({**candidate, "theme_index": 0 if kept_themes else None, "lane": "fresh"})
+        used.add(candidate["source_key"])
+    set_target = max(0, target - len(allocated) - min(40, target))
+    per_set = math.ceil(set_target / max(1, len(themes))) if themes else 0
     for theme in themes:
         matches = [candidate for candidate in candidates if candidate["source_key"] not in used and _matches_theme(candidate, theme)]
         # Earlier sets can use up a theme's cards; a set that would end up
@@ -2691,6 +2769,11 @@ def draft_release(db: Session, *, year: int, month: int, regenerate: bool = Fals
     fill = [candidate for candidate in candidates if candidate["source_key"] not in used]
     for candidate in fill[:max(0, target - len(allocated))]:
         allocated.append({**candidate, "theme_index": None, "lane": "discovery"}); used.add(candidate["source_key"])
+    allocated = [
+        {**candidate, "lane": "back_catalogue"}
+        if candidate.get("origin") == "back_catalogue" and candidate.get("theme_index") is None else candidate
+        for candidate in allocated
+    ]
 
     allocated = _rebalance_release_rarities(allocated, source_candidates, themes, target)
     allocated = _enforce_release_creator_cap(allocated, source_candidates, target)
@@ -2716,6 +2799,7 @@ def draft_release(db: Session, *, year: int, month: int, regenerate: bool = Fals
         "candidates": allocated,
         "seed": seed,
         "algorithm_version": MONTHLY_RELEASE_ALGORITHM_VERSION,
+        "lanes": lane_report,
     }
     validation = _validate_release_proposal(manifest)
     now = datetime.utcnow()
@@ -2748,13 +2832,17 @@ def draft_release(db: Session, *, year: int, month: int, regenerate: bool = Fals
             "previously_printed_selected": sum(candidate["prior_printings"] > 0 for candidate in allocated),
             "maximum_prior_printings": max((candidate["prior_printings"] for candidate in allocated), default=0),
         },
+        "lanes": lane_report,
     })
     release.status = "validated" if validation["valid"] else "postponed"
     db.query(TCGSet).filter(TCGSet.release_id == release.id).delete(synchronize_session=False)
     for index, theme in enumerate(themes):
         db.add(TCGSet(
             release_id=release.id, code=f"{code}-S{index + 1:02d}", name=theme["name"],
-            description=f"A curated {theme['source'].replace('_', ' ')} collection from this release.",
+            description=(
+                f"New {theme['name']} content, printed for the first time." if theme["source"] == "fresh"
+                else f"A curated {theme['source'].replace('_', ' ')} collection from this release."
+            ),
             theme_key=theme["key"], theme_source=theme["source"], position=index + 1,
             manifest_json=json.dumps(theme),
         ))
@@ -2889,16 +2977,34 @@ def publish_release(db: Session, release_id: int) -> dict:
         spr_source_keys = set(manifest.get("spr_source_keys", []))
         spr_target = int(manifest.get("spr_target", 0))
         spr_minted = 0
+        from services.foundation_catalog import _legacy_tier
         for position, candidate in enumerate(manifest["candidates"], start=1):
-            source = db.get(Card, candidate["source_card_id"])
-            if not source:
-                raise ValueError(f"Source card {candidate['source_card_id']} is missing")
+            mint = candidate.get("mint")
+            if mint:
+                # Fresh / back-catalogue lanes: a first-ever printing with no
+                # earlier definition to copy from.
+                identity = {
+                    "card_type": CardType(mint["card_type"]), "rarity": _legacy_tier(candidate["published_rarity"]),
+                    "is_unique": False, "source_image_id": mint.get("source_image_id"),
+                    "source_gallery_id": mint.get("source_gallery_id"),
+                    "source_creator_id": mint.get("source_creator_id"),
+                    "linked_character_id": mint.get("linked_character_id"),
+                    "collab_data": mint.get("collab_data"), "crs": float(candidate.get("engagement") or 0),
+                }
+            else:
+                source = db.get(Card, candidate["source_card_id"])
+                if not source:
+                    raise ValueError(f"Source card {candidate['source_card_id']} is missing")
+                identity = {
+                    "card_type": source.card_type, "rarity": source.rarity, "is_unique": source.is_unique,
+                    "source_image_id": source.source_image_id, "source_gallery_id": source.source_gallery_id,
+                    "source_creator_id": source.source_creator_id,
+                    "linked_character_id": source.linked_character_id,
+                    "collab_data": source.collab_data, "crs": source.crs,
+                }
             printing = Card(
-                card_type=source.card_type, rarity=source.rarity, foil=False, is_relic=False,
-                is_unique=source.is_unique, source_image_id=source.source_image_id,
-                source_gallery_id=source.source_gallery_id, source_creator_id=source.source_creator_id,
-                linked_character_id=source.linked_character_id, collab_data=source.collab_data,
-                cxp=0, crs=source.crs, rarity_class=candidate["published_rarity"],
+                **identity, foil=False, is_relic=False, cxp=0,
+                rarity_class=candidate["published_rarity"],
                 catalog_code=release.code, collector_number=position,
                 print_rarity=candidate["published_rarity"], is_legacy=False, generated_at=now,
                 mint_audit_json=json.dumps({
@@ -2919,17 +3025,15 @@ def publish_release(db: Session, release_id: int) -> dict:
                     "engagement": candidate["engagement"],
                     "confidence": candidate["confidence"],
                     "personal_value": candidate.get("personal_value"),
+                    "origin": candidate.get("origin") or "reprint",
                 }),
             ))
             if candidate.get("source_key") in spr_source_keys:
                 if candidate.get("published_rarity") != "UR":
                     raise ValueError("An SPR source must reference a UR base printing")
                 parallel = Card(
-                    card_type=source.card_type, rarity=source.rarity, foil=False, is_relic=False,
-                    is_unique=source.is_unique, source_image_id=source.source_image_id,
-                    source_gallery_id=source.source_gallery_id, source_creator_id=source.source_creator_id,
-                    linked_character_id=source.linked_character_id, collab_data=source.collab_data,
-                    cxp=0, crs=source.crs, rarity_class="SPR", catalog_code=release.code,
+                    **identity, foil=False, is_relic=False,
+                    cxp=0, rarity_class="SPR", catalog_code=release.code,
                     collector_number=position, print_rarity="SPR", parallel_of_id=printing.id,
                     is_legacy=False, generated_at=now,
                     mint_audit_json=json.dumps({
@@ -3955,8 +4059,9 @@ def _pack_can_open(db: Session, product: TCGPackProduct, tokens: int) -> bool:
             return True
     except ValueError:
         return False
-    # Every pack also draws earned Bond and Hall of Fame cards.
-    return bool(_dynamic_earned_pack_entries(db, set()))
+    # Earned Bond and Hall of Fame cards only ever take a slot now and then;
+    # they can't fill a pack whose own pool is empty.
+    return False
 
 
 def award_pack_token(
@@ -4234,7 +4339,9 @@ def _pack_entry_columns():
 
 _PURCHASE_LOCK = RLock()
 
-TARGETABLE_CARD_TYPES = tuple(card_type.value for card_type in CardType if card_type != CardType.hof)
+# Earned Hall of Fame and Bond cards can't be targeted: they only ever turn up
+# by chance (see EARNED_SLOT_CHANCE).
+TARGETABLE_CARD_TYPES = ("image", "gallery", "creator", "variant", "collab")
 
 
 def _validated_pack_target(db: Session, product, target_card_type: str | None) -> str | None:
@@ -4246,7 +4353,7 @@ def _validated_pack_target(db: Session, product, target_card_type: str | None) -
             or release.release_kind != "foundation" or not product.code.endswith("-STD")):
         raise ValueError("Card type targeting is only available for the Founder Choice Booster")
     if value not in TARGETABLE_CARD_TYPES:
-        raise ValueError("Choose a valid target card type; Hall of Fame cannot be targeted")
+        raise ValueError("Choose a valid target card type; Hall of Fame and Bond cards cannot be targeted")
     return value
 
 
@@ -4338,10 +4445,12 @@ def open_pack_product(
             TCGChecklistEntry.collector_position, TCGChecklistEntry.collector_suffix,
             TCGChecklistEntry.id,
         ).all()]
-    earned_entries = _dynamic_earned_pack_entries(db, {entry.card_id for entry in entries})
-    entries.extend(earned_entries)
     if not entries:
         raise ValueError("The pack's persisted eligible pool is empty")
+    # Earned Hall of Fame / Bond cards stay out of the main pool. Each slot gets
+    # a fixed chance at one you don't own yet (duplicates of earned cards can't
+    # be dismantled or traded, so they'd only be dead weight).
+    earned_entries = _dynamic_earned_pack_entries(db, {entry.card_id for entry in entries})
     target_entries = []
     if target_card_type:
         entry_ids = list(dict.fromkeys(entry.card_id for entry in entries))
@@ -4355,6 +4464,10 @@ def open_pack_product(
             raise ValueError(f"No eligible {target_card_type} cards are available in this Founder Choice Booster pool")
     current_owned = {card_id for (card_id,) in db.query(CardInventory.card_id).filter(CardInventory.quantity > 0).all()}
     owned = set(product_snapshot.get("owned_card_ids", current_owned)) if product_snapshot else current_owned
+    earned_by_rarity: dict[str, list] = {}
+    for entry in earned_entries:
+        if entry.card_id not in owned and entry.card_id not in current_owned:
+            earned_by_rarity.setdefault(entry.published_rarity, []).append(entry)
     frozen = product_snapshot or {}
     card_count = int(frozen.get("card_count", product.card_count))
     guarantees = frozen.get("guaranteed_slots", _json(product.guaranteed_slots, []))
@@ -4385,13 +4498,30 @@ def open_pack_product(
     # Cards whose face can't be prepared (missing file, failed mask…) are
     # skipped and replaced, so one bad card never fails the whole pack.
     unusable: set[int] = set()
+    earned_slots = []
     for slot_index, rarity in enumerate(slot_rarities):
-        pool = target_entries if slot_index in target_slots else entries
-        entry = _pick_preparable_entry(
-            db, rng, pool, entries, rarity, used, owned, unusable,
-            prioritize_missing=bool(rules.get("prioritize_missing")),
-        )
-        if len(entries) >= card_count:
+        entry = None
+        if slot_index not in target_slots:
+            earned_choices = [
+                item for item in earned_by_rarity.get(rarity, [])
+                if item.card_id not in used and item.card_id not in unusable
+            ]
+            if earned_choices and rng.random() < EARNED_SLOT_CHANCE.get(rarity, 0.0):
+                try:
+                    entry = _pick_preparable_entry(
+                        db, rng, earned_choices, earned_choices, rarity, used, owned, unusable,
+                        prioritize_missing=False,
+                    )
+                    earned_slots.append(slot_index)
+                except ValueError:
+                    entry = None
+        if entry is None:
+            pool = target_entries if slot_index in target_slots else entries
+            entry = _pick_preparable_entry(
+                db, rng, pool, entries, rarity, used, owned, unusable,
+                prioritize_missing=bool(rules.get("prioritize_missing")),
+            )
+        if len(entries) >= card_count or slot_index in earned_slots:
             used.add(entry.card_id)
         selected.append((entry, f"TARGET_{target_card_type.upper()}:{rarity}" if slot_index in target_slots else rarity))
     opening = TCGPackOpening(
@@ -4401,7 +4531,11 @@ def open_pack_product(
             "product_code": product.code, "eligible_count": len(entries),
             "eligible_pool_hash": hashlib.sha256(",".join(str(entry.card_id) for entry in entries).encode("utf-8")).hexdigest(),
             "eligible_release_ids": sorted({entry.release_id for entry in entries if entry.release_id > 0}),
-            "dynamic_earned_card_ids": sorted(entry.card_id for entry in earned_entries),
+            "dynamic_earned_card_ids": sorted(
+                entry.card_id for entries_of_rarity in earned_by_rarity.values() for entry in entries_of_rarity
+            ),
+            "earned_slot_chance": EARNED_SLOT_CHANCE,
+            "earned_slots": earned_slots,
             "target_card_type": target_card_type,
             "target_guaranteed_slots": sorted(target_slots),
             "target_guarantee_count": target_count,

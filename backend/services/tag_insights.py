@@ -304,11 +304,12 @@ def _image_cards(db: Session, ids: list[int]) -> list[dict]:
     if not ids:
         return []
     rows = {r[0]: r for r in db.execute(text(f"""
-        SELECT i.id, i.filename, i.thumb_path, i.gallery_id, i.is_video, g.name
+        SELECT i.id, i.filename, i.thumb_path, i.gallery_id, i.is_video, g.name, i.duration
         FROM images i JOIN galleries g ON g.id = i.gallery_id
         WHERE i.id IN ({','.join(map(str, ids))})""")).fetchall()}
     return [{"id": r[0], "filename": r[1], "thumb_path": r[2], "gallery_id": r[3],
-             "is_video": bool(r[4]), "gallery_name": r[5]} for i in ids if (r := rows.get(i))]
+             "is_video": bool(r[4]), "gallery_name": r[5], "duration": r[6]}
+            for i in ids if (r := rows.get(i))]
 
 
 def for_you(db: Session, limit: int = 24, seed: int = 0, media: str = "all") -> list[dict]:
@@ -335,11 +336,17 @@ def for_you(db: Session, limit: int = 24, seed: int = 0, media: str = "all") -> 
     return cards[:limit]
 
 
+GEM_MIN_MATCHES = 5
+
+
 def hidden_gems(db: Session, limit: int = 12) -> list[dict]:
-    """Galleries you have never opened that are full of your kind of thing."""
+    """Galleries you have never opened that are full of your kind of thing.
+    Ranked by taste per file (density), so a small set that is all your thing
+    beats a huge dump with the same number of hits."""
     by_gallery: dict[int, list[float]] = {}
     for _, gid, score in _taste_scored_unseen(db):
         by_gallery.setdefault(gid, []).append(score)
+    by_gallery = {g: h for g, h in by_gallery.items() if len(h) >= GEM_MIN_MATCHES}
     if not by_gallery:
         return []
     rows = db.execute(text(f"""
@@ -350,8 +357,10 @@ def hidden_gems(db: Session, limit: int = 12) -> list[dict]:
     out = []
     for gid, name, cover, _, files in rows:
         hits = by_gallery[gid]
+        files = max(int(files or 0), len(hits))
         out.append({"id": gid, "name": name, "cover_thumb": cover, "files": files,
-                    "matches": len(hits), "score": round(sum(hits), 1)})
+                    "matches": len(hits), "match_pct": round(100 * len(hits) / files),
+                    "score": round(sum(hits) / files, 2)})
     out.sort(key=lambda r: r["score"], reverse=True)
     return out[:limit]
 

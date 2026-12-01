@@ -85,9 +85,28 @@ export default function Layout() {
     }
     markCached()
     const t = setTimeout(markCached, 80) // catch late-mounting components
+    // A cached thumb can finish loading before React attaches its <img> to the
+    // page; that load event never reaches the document listener and the image
+    // would stay invisible. Check every image as it is added instead.
+    const watch = img => {
+      if (img.dataset.noFade || img.classList.contains('img-loaded')) return
+      if (img.complete && img.naturalWidth > 0) img.classList.add('img-loaded')
+      else img.addEventListener('load', () => img.classList.add('img-loaded'), { once: true })
+    }
+    const observer = new MutationObserver(mutations => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (node.nodeType !== 1) continue
+          if (node.tagName === 'IMG') watch(node)
+          else if (node.firstElementChild) node.querySelectorAll('img').forEach(watch)
+        }
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
     return () => {
       document.removeEventListener('load', onImgLoad, true)
       clearTimeout(t)
+      observer.disconnect()
     }
   }, [])
 

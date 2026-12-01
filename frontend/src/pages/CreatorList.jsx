@@ -13,6 +13,7 @@ import { COUNTRIES, countryIso } from '../lib/countries'
 import { SortDropdown } from '../components/SortDropdown'
 import BondHearts from '../components/BondHearts'
 import FranchiseFilter from '../components/FranchiseFilter'
+import CreatorTagFilter from '../components/filters/CreatorTagFilter'
 import PeriodFilter from '../components/PeriodFilter'
 import ChipDropdown from '../components/filters/ChipDropdown'
 import ViewModeDropdown from '../components/listViews/ViewModeDropdown'
@@ -970,6 +971,8 @@ export default function CreatorList() {
   const period      = searchParams.get('period') || ''
   const unratedOnly = searchParams.get('unrated') === '1'
   const incompleteOnly = searchParams.get('incomplete') === '1'
+  const tagsParam   = searchParams.get('tags') || ''
+  const tagFilter   = tagsParam ? tagsParam.split(',').filter(Boolean) : []
   const page        = parseInt(searchParams.get('page') || '1', 10) || 1
 
   // Page size: localStorage (not URL) so it can't get stuck via sessionStorage restore
@@ -1026,12 +1029,12 @@ export default function CreatorList() {
     setParams({ sort: val !== 'name' ? val : null, dir: val === 'name' ? null : (val === 'age' || val === 'origin') ? 'asc' : 'desc', page: null })
   }, [setParams])
 
-  const filtersOn = search || typeFilter || franchise || favOnly || country || status || period || unratedOnly || incompleteOnly
+  const filtersOn = search || typeFilter || franchise || favOnly || country || status || period || unratedOnly || incompleteOnly || tagsParam
   const hasActiveFilters = filtersOn || sortBy !== 'name'
   const resetFilters = useCallback(() => setSearchParams({}, { replace: true }), [setSearchParams])
 
   const skip = (page - 1) * perPage
-  const filterKey = `${search}|${typeFilter}|${sortBy}|${sortDir}|${franchise}|${favOnly}|${country}|${status}|${period}|${unratedOnly}|${incompleteOnly}`
+  const filterKey = `${search}|${typeFilter}|${sortBy}|${sortDir}|${franchise}|${favOnly}|${country}|${status}|${period}|${unratedOnly}|${incompleteOnly}|${tagsParam}`
 
   const { data: creatorPage, isLoading } = useQuery({
     queryKey: ['creators', filterKey, page, perPage],
@@ -1048,6 +1051,7 @@ export default function CreatorList() {
       period: period || undefined,
       unrated: unratedOnly || undefined,
       incomplete: incompleteOnly || undefined,
+      tags: tagsParam || undefined,
       sort_by: sortBy,
       sort_dir: sortBy !== 'random' ? sortDir : undefined,
       skip,
@@ -1163,7 +1167,7 @@ export default function CreatorList() {
              style={{ flex: '1 1 130px', background: 'rgba(255,255,255,0.05)', border: '0.5px solid rgba(255,255,255,0.08)' }}>
           <Search size={13} className="text-[rgba(255,255,255,0.3)] flex-shrink-0" />
           <input value={search} onChange={e => setFilter('q', e.target.value)}
-                 placeholder={t('Search names, titles, aliases…')}
+                 placeholder={t('Search names, aliases, tags…')}
                  className="bg-transparent border-none outline-none text-[14px] text-[rgba(255,255,255,0.8)] placeholder-[rgba(255,255,255,0.25)] w-full" />
           {search && (
             <button type="button" onMouseDown={() => setFilter('q', '')} className="cursor-pointer text-[rgba(255,255,255,0.3)] hover:text-white">
@@ -1179,6 +1183,8 @@ export default function CreatorList() {
         <ChipDropdown value={typeFilter} onChange={v => setFilter('ctype', v)} options={TYPE_FILTER_OPTIONS} />
 
         <FranchiseFilter value={franchise} onChange={v => setFilter('franchise', v)} />
+
+        <CreatorTagFilter value={tagFilter} onChange={v => setFilter('tags', v.join(','))} />
 
         <PeriodFilter value={period} periods={periods} onChange={v => setFilter('period', v)} />
 

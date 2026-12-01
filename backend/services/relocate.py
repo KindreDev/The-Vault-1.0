@@ -18,7 +18,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from models import Gallery, Image, Creator
+from models import Gallery, Image, Creator, LibraryRoot
 from services.gallery_merge import GalleryMergeError, merge_gallery_records, move_file
 from services.funscript_files import move_bundle as move_script_bundle
 from services.funscripts import repath_pairs as repath_scripts, repath_prefix as repath_script_prefix
@@ -74,6 +74,63 @@ def _within(path: str, root: str) -> bool:
 
 def _is_real(gallery) -> bool:
     return bool(gallery.folder_path) and not gallery.folder_path.startswith("__")
+
+
+def _is_manual(gallery) -> bool:
+    """A gallery made in the app before it had a folder on disk."""
+    return (gallery.folder_path or "").startswith("__manual__") and not gallery.is_mix
+
+
+_BAD_NAME_CHARS = set('<>:"/\\|?*')
+_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                   *(f"LPT{i}" for i in range(1, 10))}
+
+
+def safe_folder_name(name: str) -> str:
+    """A gallery name turned into a legal Windows folder name."""
+    cleaned = "".join("_" if ch in _BAD_NAME_CHARS or ord(ch) < 32 else ch
+                      for ch in (name or "")).strip().rstrip(". ")
+    if not cleaned or cleaned.split(".")[0].upper() in _RESERVED_NAMES:
+        raise ValueError("That name can't be used as a folder name")
+    return cleaned
+
+
+def owning_root_id(db: Session, path: str):
+    """The deepest enabled library root that contains path, or None."""
+    p = _norm(path).lower()
+    best = None
+    for root in db.query(LibraryRoot).filter(LibraryRoot.enabled == True).all():  # noqa: E712
+        r = _norm(root.path or "").lower()
+        if r and (p == r or p.startswith(r + os.sep)):
+            if best is None or len(r) > len(_norm(best.path)):
+                best = root
+    return best.id if best else None
+
+
+def create_gallery_folder(db: Session, name: str, parent: str, description: str = "",
+                          creator_id=None) -> Gallery:
+    """Make a new, empty folder under parent and the gallery that owns it."""
+    parent = _norm((parent or "").strip())
+    if not parent or not os.path.isabs(parent):
+        raise ValueError("Choose a folder to create the gallery in")
+    if not os.path.isdir(parent):
+        raise ValueError(f"That folder doesn't exist: {parent}")
+    target = os.path.join(parent, safe_folder_name(name))
+    if os.path.lexists(target):
+        raise ValueError(f"A folder with that name already exists there: {target}")
+    if db.query(Gallery).filter(Gallery.folder_path.ilike(target)).first():
+        raise ValueError("A gallery already exists at that folder path")
+    os.makedirs(target)
+    g = Gallery(name=name, description=description or "", folder_path=target,
+                creator_id=creator_id, library_root_id=owning_root_id(db, target))
+    if creator_id:
+        creator = db.query(Creator).filter(Creator.id == creator_id).first()
+        if creator:
+            g.creators.append(creator)
+    db.add(g)
+    db.commit()
+    db.refresh(g)
+    return g
 
 
 def main_creator(db: Session, gallery: Gallery):
@@ -133,6 +190,18 @@ def plan_gallery_move(db: Session, gallery_ids: list, dest_root: str) -> dict:
     dest_root = _norm(dest_root)
     plans = []
     for g in db.query(Gallery).filter(Gallery.id.in_(gallery_ids)).all():
+        if _is_manual(g):
+            # No folder yet: moving it creates one, never clashing with an
+            # existing folder (the name gets " (2)" instead).
+            try:
+                target = _unique_dir(os.path.join(dest_root, safe_folder_name(g.name)))
+            except ValueError as e:
+                plans.append({"id": g.id, "name": g.name, "status": "skip", "reason": str(e)})
+                continue
+            plans.append({"id": g.id, "name": g.name, "target": target, "status": "ok",
+                          "target_exists": False, "creates_folder": True,
+                          "existing_gallery_id": None})
+            continue
         if not _is_real(g):
             plans.append({"id": g.id, "name": g.name, "status": "skip",
                           "reason": "not a real folder on disk"})
@@ -187,7 +256,21 @@ def move_galleries(db: Session, gallery_ids: list, dest_root: str,
     os.makedirs(dest_root, exist_ok=True)
 
     moved, skipped, merged, errors = 0, 0, 0, []
+    file_moves = []   # (gallery, image ids) for manual galleries given a folder
     for g in db.query(Gallery).filter(Gallery.id.in_(gallery_ids)).all():
+        if _is_manual(g):
+            try:
+                target = _unique_dir(os.path.join(dest_root, safe_folder_name(g.name)))
+                os.makedirs(target)
+                g.folder_path = target
+                g.library_root_id = owning_root_id(db, target)
+                ids = [i for (i,) in db.query(Image.id).filter(Image.gallery_id == g.id).all()]
+                if ids:
+                    file_moves.append((g, ids))
+                moved += 1
+            except Exception as e:  # noqa: BLE001 — surfaced to the user per gallery
+                errors.append({"id": g.id, "name": g.name, "error": str(e)})
+            continue
         if not _is_real(g):
             skipped += 1
             continue
@@ -222,6 +305,11 @@ def move_galleries(db: Session, gallery_ids: list, dest_root: str,
             errors.append({"id": g.id, "name": g.name, "error": str(e)})
 
     db.commit()
+    # Files a manual gallery already listed live elsewhere on disk; bring them
+    # into its new folder so folder = gallery holds.
+    for g, ids in file_moves:
+        result = move_images(db, ids, g.id)
+        errors.extend(result.get("errors") or [])
     return {"moved": moved, "merged": merged, "skipped": skipped, "errors": errors}
 
 

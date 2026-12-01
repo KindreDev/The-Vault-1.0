@@ -8,9 +8,15 @@ import {
   Star, Droplets, Clock, Shuffle, Dice6, Target, Plus, Images, Eye,
   User, HardDrive, Video, Trophy, Flame, X, Play, BarChart2, Calendar,
   Tag as TagIcon, Hash, Zap, PlayCircle, StarHalf, LayoutTemplate, FolderSearch, Check, Inbox,
-  Sparkles, ArrowRight, Cpu,
+  Sparkles, ArrowRight, Cpu, Pencil,
 } from 'lucide-react'
-import { galleriesApi, creatorsApi, gamiApi, imagesApi, economyApi, cardsApi, scannerApi, curationApi, intakeApi, insightsApi } from '../lib/api'
+import { galleriesApi, creatorsApi, gamiApi, imagesApi, economyApi, cardsApi, scannerApi, curationApi, intakeApi } from '../lib/api'
+import { PortraitCard, RowsToggle } from '../components/dashboard/dashParts'
+import DiscoverSection from '../components/dashboard/DiscoverSection'
+import { FEED_WIDGETS } from '../components/dashboard/FeedWidgets'
+import { RAIL_WIDGETS } from '../components/dashboard/RailWidgets'
+import { AddWidgetsModal, EditableSection, EditBar } from '../components/dashboard/DashboardEditor'
+import { useDashboardLayout } from '../components/dashboard/useDashboardLayout'
 import { useSession } from '../hooks/useSession'
 import { useVaultStore } from '../store/vault'
 import RandomMixModal from '../components/RandomMixModal'
@@ -148,37 +154,6 @@ function CreatorHofCard({ creator, onClick, avatarBust }) {
             </span>
           )}
         </div>
-      </div>
-    </div>
-  )
-}
-
-// ── Portrait card ─────────────────────────────────────────────────────────────
-function PortraitCard({ imgSrc, title, sub, onClick, onContextMenu, fallbackIcon, videoId, duration }) {
-  const [failed, setFailed] = useState(false)
-  const [hovered, setHovered] = useState(false)
-  return (
-    <div onClick={onClick} onContextMenu={onContextMenu}
-         onMouseEnter={videoId ? () => setHovered(true) : undefined}
-         onMouseLeave={videoId ? () => setHovered(false) : undefined}
-         className="rounded-[10px] overflow-hidden cursor-pointer group flex flex-col"
-         style={{ background: 'rgba(255,255,255,0.04)', border: '0.5px solid rgba(255,255,255,0.08)', aspectRatio: '2/3' }}>
-      <div className="flex-1 overflow-hidden relative" style={{ background: 'rgba(255,255,255,0.05)' }}>
-        {imgSrc && !failed
-          ? <img src={imgSrc} alt={title}
-                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                 onError={() => setFailed(true)} />
-          : <div className="w-full h-full flex items-center justify-center">
-              {fallbackIcon || <Images size={28} style={{ color: 'rgba(255,255,255,0.1)' }} />}
-            </div>
-        }
-        {/* Videos play a live muted preview while hovered */}
-        {videoId && <HoverVideoPreview imageId={videoId} hovered={hovered} />}
-        {videoId && !hovered && <VideoDurationBadge seconds={duration} />}
-      </div>
-      <div className="p-2 flex-shrink-0">
-        <div className="text-[15px] font-medium text-[rgba(255,255,255,0.85)] truncate">{title}</div>
-        {sub && <div className="text-[14px] text-[rgba(255,255,255,0.35)] mt-0.5 truncate">{sub}</div>}
       </div>
     </div>
   )
@@ -708,123 +683,6 @@ function DashboardContextMenu({ item, itemType, position, onClose }) {
   )
 }
 
-// ── Tabbed random discovery section ──────────────────────────────────────────
-const RAND_TABS = [
-  { key: 'foryou',    label: 'For you',   color: 'var(--c-pink)' },
-  { key: 'gems',      label: 'Hidden gems', color: 'var(--c-amber)' },
-  { key: 'galleries', label: 'Galleries', color: 'var(--c-accent)' },
-  { key: 'photos',    label: 'Photos',    color: 'var(--c-pink)' },
-  { key: 'videos',    label: 'Videos',    color: 'var(--c-accent)' },
-  { key: 'creators',  label: 'Creators',  color: 'var(--c-amber)' },
-]
-
-function RandomDiscovery({ galleries, images, videos, creators, onContextMenu, cardLimit = 8 }) {
-  const t = useT()
-  const [tab, setTab] = useState('galleries')
-  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6))
-  const navigate = useNavigate()
-  const active = RAND_TABS.find(rt => rt.key === tab)
-  // Taste picks load only when their tab is opened.
-  const { data: forYou = [] } = useQuery({
-    queryKey: ['insights', 'for-you', seed],
-    queryFn: () => insightsApi.forYou(24, seed).then(r => r.data),
-    enabled: tab === 'foryou', staleTime: 600000,
-  })
-  const { data: gems = [] } = useQuery({
-    queryKey: ['insights', 'hidden-gems'],
-    queryFn: () => insightsApi.hiddenGems(16).then(r => r.data),
-    enabled: tab === 'gems', staleTime: 600000,
-  })
-
-  const allData = { foryou: forYou, gems, galleries, photos: images, videos, creators }
-  const items = allData[tab] ?? []
-
-  const browseLinks = { foryou: '/images', gems: '/galleries', galleries: '/galleries', photos: '/images', videos: '/videos', creators: '/creators' }
-
-  return (
-    <div>
-      {/* Header row with inline tabs */}
-      <div className="flex items-center gap-3 mb-3">
-        <div className="flex items-center gap-2 text-[17px] font-medium text-[rgba(255,255,255,0.85)]">
-          <Shuffle size={16} style={{ color: active.color }} /> {t('Discover')}
-        </div>
-        <div className="flex items-center gap-1 ml-1">
-          {RAND_TABS.map(rt => (
-            <button key={rt.key} onClick={() => setTab(rt.key)}
-                    className="px-2.5 py-0.5 rounded-full text-[13px] cursor-pointer transition-all"
-                    style={{
-                      background: tab === rt.key ? `${rt.color}22` : 'transparent',
-                      color: tab === rt.key ? rt.color : 'rgba(255,255,255,0.3)',
-                      border: `0.5px solid ${tab === rt.key ? `${rt.color}55` : 'transparent'}`,
-                    }}>
-              {t(rt.label)}
-            </button>
-          ))}
-        </div>
-        {tab === 'foryou' ? (
-          <button onClick={() => setSeed(Math.floor(Math.random() * 1e6))} className="ml-auto flex items-center gap-1 text-[16px] cursor-pointer" style={{ color: 'var(--c-accent)' }}>
-            <Shuffle size={14} /> {t('More picks')}
-          </button>
-        ) : (
-          <button onClick={() => navigate(browseLinks[tab])} className="ml-auto text-[15px] cursor-pointer" style={{ color: 'var(--c-accent)' }}>
-            {t('browse all')}
-          </button>
-        )}
-      </div>
-
-      {/* Card grid */}
-      {(tab === 'foryou' || tab === 'gems') && !items.length && (
-        <div className="text-[16px] py-6" style={{ color: 'rgba(255,255,255,0.4)' }}>
-          {tab === 'foryou'
-            ? t('Picks appear once your taste profile has a few cums, edges or ratings to learn from.')
-            : t('No unopened galleries match your taste yet.')}
-        </div>
-      )}
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }}>
-        {items.slice(0, cardLimit).map(item => {
-          if (tab === 'foryou') {
-            return <PortraitCard key={item.id} imgSrc={`/api/images/${item.id}/thumb`} title={item.filename}
-                      sub={item.gallery_name} videoId={item.is_video ? item.id : undefined} duration={item.duration}
-                      onClick={() => navigate(`/galleries/${item.gallery_id}?openImage=${item.id}`)}
-                      onContextMenu={(e) => onContextMenu?.(e, item, item.is_video ? 'video' : 'image')} />
-          }
-          if (tab === 'gems') {
-            return <PortraitCard key={item.id} imgSrc={item.cover_thumb} title={item.name}
-                      sub={t('{n} picks for you · {files} files', { n: item.matches, files: item.files })}
-                      onClick={() => navigate(`/galleries/${item.id}`)}
-                      onContextMenu={(e) => onContextMenu?.(e, item, 'gallery')} />
-          }
-          if (tab === 'galleries') {
-            return <PortraitCard key={item.id} imgSrc={item.cover_thumb} title={item.name}
-                      sub={`${t('{count} photos', { count: item.image_count })}${item.creator_name ? ' · ' + item.creator_name : ''}`}
-                      onClick={() => navigate(`/galleries/${item.id}`)}
-                      onContextMenu={(e) => onContextMenu?.(e, item, 'gallery')} />
-          }
-          if (tab === 'photos') {
-            return <PortraitCard key={item.id} imgSrc={`/api/images/${item.id}/thumb`} title={item.filename}
-                      sub={item.gallery_name} onClick={() => navigate(`/galleries/${item.gallery_id}?openImage=${item.id}`)}
-                      onContextMenu={(e) => onContextMenu?.(e, item, 'image')} />
-          }
-          if (tab === 'videos') {
-            return <PortraitCard key={item.id} imgSrc={`/api/images/${item.id}/thumb`} title={item.filename}
-                      sub={item.gallery_name} videoId={item.id} duration={item.duration}
-                      onClick={() => navigate(`/galleries/${item.gallery_id}?openImage=${item.id}`)}
-                      onContextMenu={(e) => onContextMenu?.(e, item, 'video')}
-                      fallbackIcon={<Play size={28} style={{ color: 'rgba(255,255,255,0.1)' }} />} />
-          }
-          // creators — no context menu
-          const tc = TYPE_COLORS[item.creator_type] || TYPE_COLORS.custom
-          const initials = item.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-          return <PortraitCard key={item.id} imgSrc={item.avatar_path ? `/api/creators/${item.id}/avatar-thumb?size=480` : null}
-                    title={item.title || item.name} sub={t(item.creator_type)}
-                    onClick={() => navigate(`/creators/${item.id}`)}
-                    fallbackIcon={<span className="text-[40px] font-semibold select-none" style={{ color: tc.text, opacity: 0.7 }}>{initials}</span>} />
-        })}
-      </div>
-    </div>
-  )
-}
-
 // ── DASHBOARD v2 — June 2026 redesign ─────────────────────────────────────────
 // To revert: git checkout HEAD -- frontend/src/pages/Dashboard.jsx
 // ─────────────────────────────────────────────────────────────────────────────
@@ -897,20 +755,25 @@ export default function Dashboard() {
     setCtxMenu({ item, itemType, position: { x: e.clientX, y: e.clientY } })
   }, [])
 
+  // Layout: which sections show, in what order, with how many rows. Sections
+  // that are switched off never load their data.
+  const dash = useDashboardLayout()
+  const [editing, setEditing] = useState(false)
+  const [showWidgets, setShowWidgets] = useState(false)
+  const isOn = (id) => !!dash.entry(id)?.on
+  const rowsOf = (id) => dash.entry(id)?.rows ?? 1
+  const recentCount = Math.max(24, Math.ceil((dashboardCardLimit * rowsOf('recent')) / 12) * 12)
+
   const { data: stats, isLoading: statsLoading } = useQuery({ queryKey: ['vault-stats'], queryFn: () => galleriesApi.stats().then(r => r.data) })
-  const { data: intakeSummary } = useQuery({ queryKey: ['intake-summary'], queryFn: () => intakeApi.summary().then(r => r.data), staleTime: 60_000 })
-  const { data: favorites }      = useQuery({ queryKey: ['favorites',        avatarBust], queryFn: () => creatorsApi.favorites().then(r => r.data) })
-  const { data: creatorHof }     = useQuery({ queryKey: ['creator-hof',  4, avatarBust],  queryFn: () => creatorsApi.hof(4).then(r => r.data) })
-  const { data: quests }         = useQuery({ queryKey: ['quests'],           queryFn: () => gamiApi.quests().then(r => r.data) })
-  const { data: recent }         = useQuery({ queryKey: ['recent-galleries', 24], queryFn: () => galleriesApi.recent(24).then(r => r.data) })
-  const { data: randomGalleries} = useQuery({ queryKey: ['random-galleries', 24], queryFn: () => galleriesApi.randomPicks(24).then(r => r.data) })
-  const { data: randomImages }   = useQuery({ queryKey: ['random-images', 24],    queryFn: () => imagesApi.randomPicks(24).then(r => r.data) })
-  const { data: randomVideos }   = useQuery({ queryKey: ['random-videos', 24],    queryFn: () => imagesApi.randomVideos(24).then(r => r.data) })
-  const { data: randomCreators } = useQuery({ queryKey: ['random-creators', 24],  queryFn: () => creatorsApi.randomPicks(24).then(r => r.data) })
+  const { data: intakeSummary } = useQuery({ queryKey: ['intake-summary'], queryFn: () => intakeApi.summary().then(r => r.data), staleTime: 60_000, enabled: isOn('tools') })
+  const { data: favorites }      = useQuery({ queryKey: ['favorites',        avatarBust], queryFn: () => creatorsApi.favorites().then(r => r.data), enabled: isOn('favorites') })
+  const { data: creatorHof }     = useQuery({ queryKey: ['creator-hof',  4, avatarBust],  queryFn: () => creatorsApi.hof(4).then(r => r.data), enabled: isOn('creator_hof') })
+  const { data: quests }         = useQuery({ queryKey: ['quests'],           queryFn: () => gamiApi.quests().then(r => r.data), enabled: isOn('quests') })
+  const { data: recent }         = useQuery({ queryKey: ['recent-galleries', recentCount], queryFn: () => galleriesApi.recent(recentCount).then(r => r.data), enabled: isOn('recent') })
   const { data: topCollections }  = useQuery({ queryKey: ['top-collections'],  queryFn: () => creatorsApi.topByValue(5).then(r => r.data), enabled: collectionsOpen })
-  const { data: balance }        = useQuery({ queryKey: ['economy-balance'], queryFn: () => economyApi.balance().then(r => r.data) })
-  const { data: curationDebt }   = useQuery({ queryKey: ['curation-debt', curationMode], queryFn: () => curationApi.debt(curationMode).then(r => r.data) })
-  const { data: epicCards }      = useQuery({ queryKey: ['epic-cards-strip'], queryFn: () => cardsApi.inventory({ sort: 'rarity_desc', limit: 20 }).then(r => (r.data?.items ?? []).filter(c => ['epic','legendary','relic','celestial'].includes(c.rarity))) })
+  const { data: balance }        = useQuery({ queryKey: ['economy-balance'], queryFn: () => economyApi.balance().then(r => r.data), enabled: isOn('wallet') })
+  const { data: curationDebt }   = useQuery({ queryKey: ['curation-debt', curationMode], queryFn: () => curationApi.debt(curationMode).then(r => r.data), enabled: isOn('hero') })
+  const { data: epicCards }      = useQuery({ queryKey: ['epic-cards-strip'], queryFn: () => cardsApi.inventory({ sort: 'rarity_desc', limit: 20 }).then(r => (r.data?.items ?? []).filter(c => ['epic','legendary','relic','celestial'].includes(c.rarity))), enabled: isOn('hero') })
 
 
 
@@ -921,167 +784,10 @@ export default function Dashboard() {
     else                finishSession()
   }
 
-  return (
-    <div className="vault-dashboard p-6 flex flex-col gap-6 w-full">
-
-      {/* Top bar */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="text-[22px] font-medium text-white">{t('Dashboard')}</div>
-          {(profile?.streak_days ?? 0) > 0 && (
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full"
-                 style={{ background: 'color-mix(in srgb, var(--c-amber) 15%, transparent)', border: '0.5px solid color-mix(in srgb, var(--c-amber) 35%, transparent)' }}>
-              <Flame size={13} style={{ color: 'var(--c-amber)' }} />
-              <span className="text-[14px] font-semibold" style={{ color: 'var(--c-amber-text)' }}>
-                {t('Day')} {profile.streak_days}
-              </span>
-            </div>
-          )}
-          {/* Greeting — shown once per session (fades in slowly) */}
-          {greeting && (
-            <span className="text-[15px]" style={{
-              color: 'rgba(255,255,255,0.35)',
-              animation: 'vault-fade-in 1.8s ease forwards',
-              fontStyle: 'italic',
-            }}>
-              {t(greeting.key, { name: greeting.name })}
-            </span>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <button onClick={() => setShowMixModal(true)}
-                  className="flex items-center gap-2 font-medium rounded-full cursor-pointer"
-                  style={{ fontSize: 14, padding: '8px 18px', background: 'color-mix(in srgb, var(--c-accent) 15%, transparent)', color: 'var(--c-accent-text)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 30%, transparent)' }}>
-            <Shuffle size={15} /> {t('Random Mix')}
-          </button>
-        </div>
-      </div>
-
-      {/* ── Vault stats strip ──────────────────────────────────────────────── */}
-      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))' }}>
-        {statsLoading ? (
-          Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="rounded-[8px] p-2.5 flex flex-col gap-1.5" style={{ background: 'rgba(255,255,255,0.04)', border: '0.5px solid rgba(255,255,255,0.08)', minHeight: 56 }}>
-              <div className="skeleton" style={{ height: 10, width: '55%' }} />
-              <div className="skeleton" style={{ height: 18, width: '70%' }} />
-            </div>
-          ))
-        ) : [
-          { icon: Images,    label: t('Total files'),      value: ((stats?.total_images ?? 0) + (stats?.total_videos ?? 0)).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
-          { icon: Images,    label: t('Photos'),           value: (stats?.total_images    ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
-          { icon: Video,     label: t('Videos'),           value: (stats?.total_videos    ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
-          { icon: Images,    label: t('Galleries'),        value: (stats?.total_galleries ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
-          { icon: User,      label: t('Creators'),         value: (stats?.total_creators  ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
-          { icon: HardDrive, label: t('Vault size'),       value: `${stats?.total_size_gb ?? 0} GB`,             color: 'rgba(255,255,255,0.9)' },
-          { icon: TagIcon,   label: t('Untagged'),         value: `${stats?.untagged_files ?? 0}`, subValue: `${stats?.untagged_pct ?? 0}%`, color: 'var(--c-green-text)' },
-          { icon: Target,    label: t('Collection value'), value: `$${(stats?.collection_value ?? 0).toLocaleString()}`, color: 'var(--c-green)', onClick: () => setCollectionsOpen(v => !v) },
-        ].map(({ icon: Icon, label, value, subValue, color, onClick }) => {
-          const valStr = String(value || '');
-          const isLong = valStr.length > 7;
-          return (
-            <div key={label}
-                 onClick={onClick}
-                 className="rounded-[8px] p-2.5 flex flex-col justify-center relative overflow-hidden"
-                 style={{
-                   background: 'rgba(255,255,255,0.04)',
-                   border: `0.5px solid ${onClick && collectionsOpen ? 'color-mix(in srgb, var(--c-green) 40%, transparent)' : 'rgba(255,255,255,0.08)'}`,
-                   gridColumn: isLong ? 'span 2' : 'auto',
-                   cursor: onClick ? 'pointer' : 'default',
-                 }}>
-              <div className="flex items-center gap-1 mb-1">
-                <Icon size={11} style={{ color: 'rgba(255,255,255,0.2)' }} />
-                <span className="text-[12px] text-[rgba(255,255,255,0.35)] truncate">{label}</span>
-              </div>
-              <div className="text-[18px] font-medium leading-none truncate">
-                <AnimatedStatValue value={value} color={color} />
-              </div>
-              {subValue && <div className="absolute right-2 bottom-1.5 text-[13px] font-bold" style={{ color }}>{subValue}</div>}
-            </div>
-          )
-        })}
-
-        {/* ── More Stats button tile ─────────────────────────────── */}
-        <button
-          onClick={() => setShowMoreStats(true)}
-          className="rounded-[8px] p-2.5 flex flex-col justify-center cursor-pointer transition-all duration-150"
-          style={{ background: 'color-mix(in srgb, var(--c-accent) 7%, transparent)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 20%, transparent)' }}
-          onMouseEnter={e => { e.currentTarget.style.background = 'color-mix(in srgb, var(--c-accent) 14%, transparent)'; e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--c-accent) 40%, transparent)' }}
-          onMouseLeave={e => { e.currentTarget.style.background = 'color-mix(in srgb, var(--c-accent) 7%, transparent)'; e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--c-accent) 20%, transparent)' }}
-        >
-          <div className="flex items-center gap-1 mb-1">
-            <BarChart2 size={11} style={{ color: 'color-mix(in srgb, var(--c-accent) 50%, transparent)' }} />
-            <span className="text-[12px] truncate" style={{ color: 'color-mix(in srgb, var(--c-accent) 60%, transparent)' }}>{t('Stats')}</span>
-          </div>
-          <div className="text-[14px] font-medium" style={{ color: 'var(--c-accent-text)' }}>{t('More →')}</div>
-        </button>
-      </div>
-
-      {/* ── Top collections dropdown ───────────────────────────────────────── */}
-      <AnimatePresence initial={false}>
-        {collectionsOpen && (
-          <motion.div
-            key="collections-drop"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-            style={{ overflow: 'hidden' }}
-          >
-            <div className="rounded-[12px] p-4" style={{
-              maxWidth: 440,
-              background: 'color-mix(in srgb, var(--c-green) 7%, transparent)',
-              border: '0.5px solid color-mix(in srgb, var(--c-green) 25%, transparent)',
-            }}>
-              <div className="text-[15px] font-semibold text-[rgba(255,255,255,0.4)] uppercase tracking-wider mb-3">
-                {t('Top creators by collection value')}
-              </div>
-              {!topCollections ? (
-                <div className="text-[17px] text-[rgba(255,255,255,0.2)]">{t('Loading…')}</div>
-              ) : topCollections.length === 0 ? (
-                <div className="text-[17px] text-[rgba(255,255,255,0.2)]">{t('No values set yet — add purchase prices to galleries')}</div>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  {topCollections.map((c, i) => (
-                    <div key={c.id}
-                         onClick={() => navigate(`/creators/${c.id}`)}
-                         className="flex items-center gap-3 px-3 py-2.5 rounded-[8px] cursor-pointer"
-                         style={{ background: 'rgba(255,255,255,0.03)' }}
-                         onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, var(--c-green) 10%, transparent)'}
-                         onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}>
-                      <span className="text-[16px] font-bold w-6 flex-shrink-0" style={{ color: 'color-mix(in srgb, var(--c-green) 50%, transparent)' }}>#{i + 1}</span>
-                      <span className="flex-1 text-[18px] font-medium text-[rgba(255,255,255,0.85)] truncate">{c.name}</span>
-                      <span className="text-[19px] font-semibold flex-shrink-0" style={{ color: 'var(--c-green)' }}>${c.collection_value.toLocaleString()}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ── 2-column layout ─────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 284px', gap: 24, alignItems: 'start' }}>
-
-        {/* LEFT: main content */}
-        <div ref={mainContentRef} className="flex flex-col gap-6 min-w-0">
-
-          {/* Empty state */}
-          {!stats?.total_galleries && (
-            <div className="rounded-[12px] p-5 flex items-center justify-between"
-                 style={{ background: 'color-mix(in srgb, var(--c-accent) 8%, transparent)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 20%, transparent)' }}>
-              <div>
-                <div className="text-[18px] font-medium text-[rgba(255,255,255,0.85)] mb-1">{t('Your vault is empty')}</div>
-                <div className="text-[16px] text-[rgba(255,255,255,0.4)]">{t('Settings → add library folder → Scan library now')}</div>
-              </div>
-              <button onClick={() => navigate('/settings')}
-                      className="flex-shrink-0 ml-4 text-[16px] font-medium px-4 py-2 rounded-full cursor-pointer"
-                      style={{ background: 'color-mix(in srgb, var(--c-accent) 25%, transparent)', color: 'var(--c-accent-text)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 40%, transparent)' }}>
-                {t('Go to Settings →')}
-              </button>
-            </div>
-          )}
-
+  // Section bodies by id. Built-in sections keep their original markup; the
+  // optional widgets come from FEED_WIDGETS / RAIL_WIDGETS.
+  const MAIN_SECTIONS = {
+    hero: <>
           {/* ── Hero action tiles ─────────────────────────────────────────────── */}
           {(stats?.total_galleries ?? 0) > 0 && (
             <div className="vault-theme-dashboard-actions grid gap-3" style={{ gridTemplateColumns: '1.2fr 1fr 1fr' }}>
@@ -1228,7 +934,8 @@ export default function Dashboard() {
               </button>
             </div>
           )}
-
+    </>,
+    favorites: <>
           {/* ── Favorites ─────────────────────────────────────────────────────── */}
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -1250,8 +957,8 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <>
-                  {favorites.slice(0, dashboardCardLimit).map(c => <FavCreatorCard key={c.id} creator={c} avatarBust={avatarBust} onClick={() => navigate(`/creators/${c.id}`)} />)}
-                  {favorites.length < dashboardCardLimit && <div onClick={() => navigate('/creators')}
+                  {favorites.slice(0, dashboardCardLimit * rowsOf('favorites')).map(c => <FavCreatorCard key={c.id} creator={c} avatarBust={avatarBust} onClick={() => navigate(`/creators/${c.id}`)} />)}
+                  {favorites.length < dashboardCardLimit * rowsOf('favorites') && <div onClick={() => navigate('/creators')}
                        className="flex flex-col items-center gap-2.5 cursor-pointer min-w-0">
                     <div className="rounded-full flex items-center justify-center"
                          style={{ width: 160, height: 160, background: 'rgba(255,255,255,0.02)', border: '1px dashed rgba(255,255,255,0.12)' }}>
@@ -1263,19 +970,14 @@ export default function Dashboard() {
               )}
             </div>
           </div>
-
-          {/* ── Tabbed random discovery ────────────────────────────────────────── */}
-          {((randomGalleries?.length ?? 0) + (randomImages?.length ?? 0) + (randomVideos?.length ?? 0) + (randomCreators?.length ?? 0)) > 0 && (
-            <RandomDiscovery
-              galleries={randomGalleries}
-              images={randomImages}
-              videos={randomVideos}
-              creators={randomCreators}
-              onContextMenu={openCtx}
-              cardLimit={dashboardCardLimit}
-            />
-          )}
-
+    </>,
+    discover: (
+      <DiscoverSection cols={dashboardCardLimit} rows={rowsOf('discover')} tab={dash.entry('discover')?.tab} editing={editing}
+                       onRowsChange={n => dash.set('discover', { rows: n })}
+                       onTabChange={key => dash.set('discover', { tab: key })}
+                       onContextMenu={openCtx} />
+    ),
+    recent: <>
           {/* ── Recently added ────────────────────────────────────────────────── */}
           {(recent ?? []).length > 0 && (
             <RevealSection>
@@ -1286,8 +988,8 @@ export default function Dashboard() {
                   </div>
                   <button onClick={() => navigate('/galleries')} className="text-[15px] cursor-pointer" style={{ color: 'var(--c-accent)' }}>{t('view all')}</button>
                 </div>
-                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }}>
-                  {recent.slice(0, dashboardCardLimit).map(g => (
+                <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${dashboardCardLimit}, minmax(0, 1fr))` }}>
+                  {recent.slice(0, dashboardCardLimit * rowsOf('recent')).map(g => (
                     <PortraitCard key={g.id} imgSrc={g.cover_thumb} title={g.name}
                       sub={`${t('{count} photos', { count: g.image_count })}${g.creator_name ? ' · ' + g.creator_name : ''}`}
                       onClick={() => navigate(`/galleries/${g.id}`)}
@@ -1297,7 +999,8 @@ export default function Dashboard() {
               </div>
             </RevealSection>
           )}
-
+    </>,
+    creator_hof: <>
           {/* ── Creator Hall of Fame ───────────────────────────────────────────── */}
           {(creatorHof ?? []).length > 0 && (
             <RevealSection delay={40}>
@@ -1306,7 +1009,7 @@ export default function Dashboard() {
                 icon={Trophy}
                 iconColor="var(--c-amber)"
                 items={creatorHof}
-                cardMinWidth={260}
+                cardMinWidth={200}
                 emptyMsg={t('Log sessions to build your creator hall of fame')}
                 onSeeAll={() => navigate('/progress/hall-of-fame')}
                 renderCard={(c) => (
@@ -1315,13 +1018,10 @@ export default function Dashboard() {
               />
             </RevealSection>
           )}
-
-        </div>
-
-        {/* RIGHT: sticky sidebar */}
-        <div className="vault-theme-dashboard-rail flex flex-col gap-4"
-             style={{ position: 'sticky', top: 20, maxHeight: 'calc(100vh - 40px)', overflowY: 'auto', scrollbarWidth: 'none' }}>
-
+    </>,
+  }
+  const RAIL_SECTIONS = {
+    tools: <>
           {/* ── Tools ────────────────────────────────────────── */}
           <div className="vault-theme-dashboard-tools rounded-[12px] p-4"
                style={{ background: 'rgba(255,255,255,0.03)', border: '0.5px solid rgba(255,255,255,0.07)' }}>
@@ -1360,17 +1060,20 @@ export default function Dashboard() {
               </button>
             </div>
           </div>
-
+    </>,
+    quests: <>
           {/* ── Quests (daily + weekly) ────────────────────────── */}
           <QuestsCard quests={quests} onSeeAll={() => navigate('/progress/quests')} />
-
+    </>,
+    tags: <>
           {/* ── Tags (trending, top, often together) ───────────── */}
           <TagsCard
             onTagClick={(tag) => navigate(`/galleries?tag=${encodeURIComponent(tag)}`)}
             onPairTagClick={(tag) => navigate(`/images?tag=${encodeURIComponent(tag)}`)}
             onPairClick={(t1, t2) => navigate(`/images?tags=${encodeURIComponent(t1)},${encodeURIComponent(t2)}`)}
           />
-
+    </>,
+    wallet: <>
           {/* ── Economy / Wallet ─────────────────────────────── */}
           {balance && (
             <div className="rounded-[12px] p-4"
@@ -1402,7 +1105,234 @@ export default function Dashboard() {
               </button>
             </div>
           )}
+    </>,
+  }
+  const renderSection = (id) => {
+    if (MAIN_SECTIONS[id]) return MAIN_SECTIONS[id]
+    if (RAIL_SECTIONS[id]) return RAIL_SECTIONS[id]
+    const Feed = FEED_WIDGETS[id]
+    if (Feed) return <Feed cols={dashboardCardLimit} rows={rowsOf(id)} onContextMenu={openCtx} />
+    const Rail = RAIL_WIDGETS[id]
+    return Rail ? <Rail /> : null
+  }
+  const renderColumn = (column) => {
+    if (!dash.ready) return null
+    const list = dash.layout[column].filter(e => e.on)
+    return list.map((e, i) => (
+      <EditableSection key={e.id} editing={editing} id={e.id} entry={e}
+                       canUp={i > 0} canDown={i < list.length - 1}
+                       onMove={dir => dash.move(e.id, dir)}
+                       onRows={n => dash.set(e.id, { rows: n })}
+                       onHide={() => dash.hide(e.id)}>
+        {renderSection(e.id)}
+      </EditableSection>
+    ))
+  }
 
+
+  return (
+    <div className="vault-dashboard p-6 flex flex-col gap-6 w-full">
+
+      {/* Top bar */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="text-[22px] font-medium text-white">{t('Dashboard')}</div>
+          {(profile?.streak_days ?? 0) > 0 && (
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full"
+                 style={{ background: 'color-mix(in srgb, var(--c-amber) 15%, transparent)', border: '0.5px solid color-mix(in srgb, var(--c-amber) 35%, transparent)' }}>
+              <Flame size={13} style={{ color: 'var(--c-amber)' }} />
+              <span className="text-[14px] font-semibold" style={{ color: 'var(--c-amber-text)' }}>
+                {t('Day')} {profile.streak_days}
+              </span>
+            </div>
+          )}
+          {/* Greeting — shown once per session (fades in slowly) */}
+          {greeting && (
+            <span className="text-[15px]" style={{
+              color: 'rgba(255,255,255,0.35)',
+              animation: 'vault-fade-in 1.8s ease forwards',
+              fontStyle: 'italic',
+            }}>
+              {t(greeting.key, { name: greeting.name })}
+            </span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          {!editing && (
+            <button onClick={() => setEditing(true)}
+                    className="flex items-center gap-2 font-medium rounded-full cursor-pointer"
+                    title={t('Edit dashboard')}
+                    style={{ fontSize: 16, padding: '8px 16px', background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.7)', border: '0.5px solid rgba(255,255,255,0.12)' }}>
+              <Pencil size={15} /> {t('Edit')}
+            </button>
+          )}
+          <button onClick={() => setShowMixModal(true)}
+                  className="flex items-center gap-2 font-medium rounded-full cursor-pointer"
+                  style={{ fontSize: 16, padding: '8px 18px', background: 'color-mix(in srgb, var(--c-accent) 15%, transparent)', color: 'var(--c-accent-text)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 30%, transparent)' }}>
+            <Shuffle size={15} /> {t('Random Mix')}
+          </button>
+        </div>
+      </div>
+
+      {editing && (
+        <EditBar onAdd={() => setShowWidgets(true)}
+                 onReset={() => dash.reset()}
+                 onDone={() => setEditing(false)} />
+      )}
+      {showWidgets && (
+        <AddWidgetsModal layout={dash.layout} onShow={id => dash.show(id)} onHide={id => dash.hide(id)}
+                         onClose={() => setShowWidgets(false)} />
+      )}
+
+      {/* ── Vault stats strip ──────────────────────────────────────────────── */}
+      {isOn('stats') && (
+      <EditableSection editing={editing} id="stats" entry={dash.entry('stats')} canUp={false} canDown={false}
+                       onMove={() => {}} onRows={() => {}} onHide={() => dash.hide('stats')}>
+      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))' }}>
+        {statsLoading ? (
+          Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="rounded-[8px] p-2.5 flex flex-col gap-1.5" style={{ background: 'rgba(255,255,255,0.04)', border: '0.5px solid rgba(255,255,255,0.08)', minHeight: 56 }}>
+              <div className="skeleton" style={{ height: 10, width: '55%' }} />
+              <div className="skeleton" style={{ height: 18, width: '70%' }} />
+            </div>
+          ))
+        ) : [
+          { icon: Images,    label: t('Total files'),      value: ((stats?.total_images ?? 0) + (stats?.total_videos ?? 0)).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
+          { icon: Images,    label: t('Photos'),           value: (stats?.total_images    ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
+          { icon: Video,     label: t('Videos'),           value: (stats?.total_videos    ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
+          { icon: Images,    label: t('Galleries'),        value: (stats?.total_galleries ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
+          { icon: User,      label: t('Creators'),         value: (stats?.total_creators  ?? 0).toLocaleString(), color: 'rgba(255,255,255,0.9)' },
+          { icon: HardDrive, label: t('Vault size'),       value: `${stats?.total_size_gb ?? 0} GB`,             color: 'rgba(255,255,255,0.9)' },
+          { icon: TagIcon,   label: t('Untagged'),         value: `${stats?.untagged_files ?? 0}`, subValue: `${stats?.untagged_pct ?? 0}%`, color: 'var(--c-green-text)' },
+          { icon: Target,    label: t('Collection value'), value: `$${(stats?.collection_value ?? 0).toLocaleString()}`, color: 'var(--c-green)', onClick: () => setCollectionsOpen(v => !v) },
+        ].map(({ icon: Icon, label, value, subValue, color, onClick }) => {
+          const valStr = String(value || '');
+          const isLong = valStr.length > 7;
+          return (
+            <div key={label}
+                 onClick={onClick}
+                 className="rounded-[8px] p-2.5 flex flex-col justify-center relative overflow-hidden"
+                 style={{
+                   background: 'rgba(255,255,255,0.04)',
+                   border: `0.5px solid ${onClick && collectionsOpen ? 'color-mix(in srgb, var(--c-green) 40%, transparent)' : 'rgba(255,255,255,0.08)'}`,
+                   gridColumn: isLong ? 'span 2' : 'auto',
+                   cursor: onClick ? 'pointer' : 'default',
+                 }}>
+              <div className="flex items-center gap-1 mb-1">
+                <Icon size={11} style={{ color: 'rgba(255,255,255,0.2)' }} />
+                <span className="text-[12px] text-[rgba(255,255,255,0.35)] truncate">{label}</span>
+              </div>
+              <div className="text-[18px] font-medium leading-none truncate">
+                <AnimatedStatValue value={value} color={color} />
+              </div>
+              {subValue && <div className="absolute right-2 bottom-1.5 text-[13px] font-bold" style={{ color }}>{subValue}</div>}
+            </div>
+          )
+        })}
+
+        {/* ── More Stats button tile ─────────────────────────────── */}
+        <button
+          onClick={() => setShowMoreStats(true)}
+          className="rounded-[8px] p-2.5 flex flex-col justify-center cursor-pointer transition-all duration-150"
+          style={{ background: 'color-mix(in srgb, var(--c-accent) 7%, transparent)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 20%, transparent)' }}
+          onMouseEnter={e => { e.currentTarget.style.background = 'color-mix(in srgb, var(--c-accent) 14%, transparent)'; e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--c-accent) 40%, transparent)' }}
+          onMouseLeave={e => { e.currentTarget.style.background = 'color-mix(in srgb, var(--c-accent) 7%, transparent)'; e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--c-accent) 20%, transparent)' }}
+        >
+          <div className="flex items-center gap-1 mb-1">
+            <BarChart2 size={11} style={{ color: 'color-mix(in srgb, var(--c-accent) 50%, transparent)' }} />
+            <span className="text-[12px] truncate" style={{ color: 'color-mix(in srgb, var(--c-accent) 60%, transparent)' }}>{t('Stats')}</span>
+          </div>
+          <div className="text-[14px] font-medium" style={{ color: 'var(--c-accent-text)' }}>{t('More →')}</div>
+        </button>
+      </div>
+      </EditableSection>
+      )}
+
+      {/* ── Top collections dropdown ───────────────────────────────────────── */}
+      <AnimatePresence initial={false}>
+        {collectionsOpen && (
+          <motion.div
+            key="collections-drop"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+            style={{ overflow: 'hidden' }}
+          >
+            <div className="rounded-[12px] p-4" style={{
+              maxWidth: 440,
+              background: 'color-mix(in srgb, var(--c-green) 7%, transparent)',
+              border: '0.5px solid color-mix(in srgb, var(--c-green) 25%, transparent)',
+            }}>
+              <div className="text-[15px] font-semibold text-[rgba(255,255,255,0.4)] uppercase tracking-wider mb-3">
+                {t('Top creators by collection value')}
+              </div>
+              {!topCollections ? (
+                <div className="text-[17px] text-[rgba(255,255,255,0.2)]">{t('Loading…')}</div>
+              ) : topCollections.length === 0 ? (
+                <div className="text-[17px] text-[rgba(255,255,255,0.2)]">{t('No values set yet — add purchase prices to galleries')}</div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {topCollections.map((c, i) => (
+                    <div key={c.id}
+                         onClick={() => navigate(`/creators/${c.id}`)}
+                         className="flex items-center gap-3 px-3 py-2.5 rounded-[8px] cursor-pointer"
+                         style={{ background: 'rgba(255,255,255,0.03)' }}
+                         onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, var(--c-green) 10%, transparent)'}
+                         onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}>
+                      <span className="text-[16px] font-bold w-6 flex-shrink-0" style={{ color: 'color-mix(in srgb, var(--c-green) 50%, transparent)' }}>#{i + 1}</span>
+                      <span className="flex-1 text-[18px] font-medium text-[rgba(255,255,255,0.85)] truncate">{c.name}</span>
+                      <span className="text-[19px] font-semibold flex-shrink-0" style={{ color: 'var(--c-green)' }}>${c.collection_value.toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── 2-column layout ─────────────────────────────────────────────── */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 284px', gap: 24, alignItems: 'start' }}>
+
+        {/* LEFT: main content */}
+        <div ref={mainContentRef} className="flex flex-col gap-6 min-w-0">
+
+          {/* Loading state — shown until vault stats arrive, so the empty-vault
+              banner never flashes on first open */}
+          {statsLoading && (
+            <div className="rounded-[12px] p-5 flex items-center gap-4"
+                 style={{ background: 'rgba(255,255,255,0.04)', border: '0.5px solid rgba(255,255,255,0.08)', minHeight: 96 }}>
+              <div className="w-6 h-6 rounded-full flex-shrink-0 animate-spin"
+                   style={{ border: '2px solid color-mix(in srgb, var(--c-accent) 25%, transparent)', borderTopColor: 'var(--c-accent)' }} />
+              <div className="text-[16px] text-[rgba(255,255,255,0.55)]">{t('Loading…')}</div>
+            </div>
+          )}
+
+          {/* Empty state — only once stats have actually loaded and report zero galleries */}
+          {!statsLoading && stats && !stats.total_galleries && (
+            <div className="rounded-[12px] p-5 flex items-center justify-between"
+                 style={{ background: 'color-mix(in srgb, var(--c-accent) 8%, transparent)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 20%, transparent)' }}>
+              <div>
+                <div className="text-[18px] font-medium text-[rgba(255,255,255,0.85)] mb-1">{t('Your vault is empty')}</div>
+                <div className="text-[16px] text-[rgba(255,255,255,0.4)]">{t('Settings → add library folder → Scan library now')}</div>
+              </div>
+              <button onClick={() => navigate('/settings')}
+                      className="flex-shrink-0 ml-4 text-[16px] font-medium px-4 py-2 rounded-full cursor-pointer"
+                      style={{ background: 'color-mix(in srgb, var(--c-accent) 25%, transparent)', color: 'var(--c-accent-text)', border: '0.5px solid color-mix(in srgb, var(--c-accent) 40%, transparent)' }}>
+                {t('Go to Settings →')}
+              </button>
+            </div>
+          )}
+
+          {renderColumn('main')}
+        </div>
+
+        {/* RIGHT: sticky sidebar */}
+        <div className="vault-theme-dashboard-rail flex flex-col gap-4"
+             style={{ position: 'sticky', top: 20, maxHeight: 'calc(100vh - 40px)', overflowY: 'auto', scrollbarWidth: 'none' }}>
+
+          {renderColumn('rail')}
         </div>
       </div>
 
