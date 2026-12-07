@@ -95,34 +95,10 @@ HEART_BOND_BOOST = 500   # one heart = +500 bond score
 # ── XP per dismantle (flat, regardless of rarity) ────────────────────────────
 DISMANTLE_XP = 30
 
-# ── CXP → Level economy ───────────────────────────────────────────────────────
-# Rarity never changes; CXP grows a card's LEVEL (1-10) within its tier.
-# level = 1 + cxp // LEVEL_CXP_STEP[rarity], capped at 10 (max at 9 × step).
-# Visual breakpoints (frontend): frame at 3, holo boost at 5, full-art at 8,
-# animated/prismatic at 10.
-LEVEL_CXP_STEP = {
-    "common":     100,
-    "epic":       400,
-    "legendary": 1_200,
-    "celestial": 3_000,
-}
-MAX_CARD_LEVEL = 10
-
-# CXP awarded when a session involving that card's creator/gallery is logged
-CXP_PER_SESSION = 20
-
-# CXP awarded when a duplicate of the same card is fed to it
-CXP_FEED_YIELD = {
-    "common":      40,
-    "epic":       250,
-    "legendary":  800,
-    "celestial": 2_500,
-}
-
 # ── Rarity score ──────────────────────────────────────────────────────────────
 # Composite score for ranking cards ("rarest in the game") and for gates like
-# the Showcase wildcard slot: tier base × foil × level bonus. Tier gaps are wide
-# enough that levels/foil matter without letting a common outrank a bare epic.
+# the Showcase wildcard slot: tier base × foil. Tier gaps are wide enough that
+# foil matters without letting a common outrank a bare epic.
 RARITY_SCORE_BASE = {
     "common":     10,
     "epic":       40,
@@ -130,18 +106,6 @@ RARITY_SCORE_BASE = {
     "celestial": 400,
 }
 RARITY_SCORE_FOIL_MULT   = 1.5
-RARITY_SCORE_LEVEL_BONUS = 0.06   # ×(1 + bonus×(level-1)) → +54% at level 10
-
-# ── CXP: universal card feeding ───────────────────────────────────────────────
-# Type multipliers applied on top of rarity base when a Bond or variant is sacrificed
-FEED_CARD_TYPE_MULTIPLIERS = {
-    "bond":    1.5,
-    "variant": 2.0,
-}
-
-# Overflow CXP (above evolution threshold) converts to Vault Credits at this rate
-# 1 credit per N overflow CXP, rounded down, minimum 1 credit per card with overflow
-OVERFLOW_CXP_TO_CREDITS_RATE = 5
 
 # ── Credit economy: the single source of truth for recurring income ───────────
 # XP is intentionally kept separate. These values are tuned against the

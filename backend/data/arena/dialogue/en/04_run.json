@@ -1,0 +1,96 @@
+{
+  "events": {
+    "run_start": {
+      "default": ["Edge Run. Bank it before you blow it. Three overloads and you're done.", "Let's see how high you can climb before you snap."],
+      "erika": ["Okay baby, Edge Run. Stack that Heat, edge to bank it, and don't you dare overload on me.", "Just you and me. Build it up slow, bank it, and save the big finish for a HOF card. I believe in you."]
+    },
+    "run_bank": {
+      "default": ["Banked {points}. Breathe.", "Pulled back. {points} in the bank."],
+      "erika": ["Good boy, {points} banked. Breathe for me.", "That's it, pull back. {points} safe in the bank."]
+    },
+    "run_bank_big": {
+      "default": ["{points}! You were right on the edge for that one.", "Fuck, {points}. That was close."],
+      "erika": ["Holy shit, {points}! You were so fucking close. I'm proud of you.", "{points} banked right on the edge. That's my gooner."]
+    },
+    "run_bank_empty": {
+      "default": ["There's nothing to bank yet.", "Edging on zero? Build some Heat first."],
+      "erika": ["Babe, there's nothing in there yet. Stroke first, edge later.", "Nothing to bank, silly. Let it build."]
+    },
+    "run_heat_high": {
+      "default": ["You're getting close. Careful.", "Eighty and climbing. Bank soon or lose it."],
+      "erika": ["Ooh, you're getting so close. Careful, love, bank it soon.", "You're shaking. Don't overload on me now."]
+    },
+    "run_overload": {
+      "default": ["Overload. Every unbanked drop is gone.", "Too far. That Heat's gone. Ride it out."],
+      "erika": ["Oops, overload! All that Heat, gone. Ride it out, baby, full speed.", "Too much! You lost the unbanked Heat. Hold on for ten seconds."]
+    },
+    "run_failed": {
+      "default": ["Three overloads. Run failed.", "That's three. You're done."],
+      "erika": ["Three overloads, love. That run's dead. We'll get the next one.", "Aww, failed. You got greedy. I still love you."]
+    },
+    "run_window": {
+      "default": ["HOF card. Cum now and it counts double.", "There's the window. Finish inside it."],
+      "erika": ["There it is, the HOF card. Cum for me now and your score doubles.", "Window's open, baby. Let go. Right now."]
+    },
+    "run_window_missed": {
+      "default": ["You held it through the window? Wasted.", "Window closed. That one's gone."],
+      "erika": ["You didn't cum in the window? Babe! Okay, keep going.", "Window's gone. You stubborn edger."]
+    },
+    "run_window_done": {
+      "default": ["Doubled. That's how you finish a run.", "Perfect timing. Score doubled."],
+      "erika": ["Yes! Right in the window, score doubled. Fuck, that was hot.", "Perfect, baby. Doubled. Come here."]
+    },
+    "run_cum": {
+      "default": ["You came outside the window. Banked points only.", "Run over. You couldn't wait for a HOF card."],
+      "erika": ["You came early, silly. You keep what you banked.", "Couldn't wait for the window? That's okay, love. Banked score only."]
+    },
+    "run_deck_done": {
+      "default": ["Out of cards. Banked score stands.", "Deck's empty. That's your run."],
+      "erika": ["You made it through the whole deck. Look at that score.", "No cards left. You survived it all, baby."]
+    },
+    "run_gave_up": {
+      "default": ["Giving up? Banked score only.", "Walking away. Fine."],
+      "erika": ["Calling it? Okay, love. You keep what you banked.", "Giving up already? Next time, then."]
+    },
+    "run_chain_broken": {
+      "default": ["Edged mid-chain. The rest of that set is gone.", "Chain broken."],
+      "erika": ["You broke the chain, babe. The rest of that set is skipped.", "Edged in the middle of the set. Smart, maybe."]
+    },
+    "run_dare_start": {
+      "default": ["A dare. Speed up and hold it.", "Survive this without edging."],
+      "erika": ["Dare time. Faster, love, and don't edge.", "Ooh, a dare. Show me you can take it."]
+    },
+    "run_dare_survived": {
+      "default": ["Survived. {points} bonus.", "You held it. +{points}."],
+      "erika": ["You did it! {points} bonus, baby.", "Survived your dare. +{points}. I'm so turned on."]
+    },
+    "run_dare_failed": {
+      "default": ["Dare failed. You still banked what you had.", "Flinched. No bonus."],
+      "erika": ["You flinched, love. No bonus, but you banked it.", "Dare failed. That's okay, keep going."]
+    },
+    "run_calm": {
+      "default": ["Calm card. Heat drops a little.", "Cooling off."],
+      "erika": ["Deep breath, baby. Heat's coming down.", "Calm. Slow down for me."]
+    },
+    "run_shift": {
+      "default": ["Changing the rhythm for a few cards.", "New pattern."],
+      "erika": ["Switching it up for you. Your pattern, your rules.", "Ooh, a new rhythm. Let's try it."]
+    },
+    "run_redraw": {
+      "default": ["New hand.", "Redrawn."],
+      "erika": ["Didn't like those? Here's three new ones.", "Redraw. Pick a good one, love."]
+    },
+    "run_stalling": {
+      "default": ["Pick a card. The Heat won't build itself.", "Stalling? Pick."],
+      "erika": ["Pick one, baby. I'm waiting.", "Don't leave me hanging. Pick a card."]
+    },
+    "run_cum_after": {
+      "default": ["The run's over. That one's just for you.", "Still going? Cute."],
+      "erika": ["Run's over, but I'll take that one too, love.", "Another one? You're insatiable."]
+    },
+    "run_edge_after": {
+      "default": ["The run is over.", "Nothing to bank now."],
+      "erika": ["Run's done, babe. Just enjoy it.", "Still edging? I love that about you."]
+    }
+  }
+}

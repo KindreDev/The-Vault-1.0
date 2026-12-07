@@ -613,6 +613,11 @@ def build_persona_prompt(db: Session, config) -> str:
             look = _persona_appearance(c)
             own  = _persona_own_galleries(db, c)
             mood = _persona_mood_toward_user(db, c)
+            try:
+                from services.arena.memory import prompt_section
+                mood += prompt_section(db, c.id)
+            except Exception:
+                pass
             # Use custom prompt if the user wrote one
             if getattr(c, 'companion_prompt', None):
                 return c.companion_prompt + look + own + mood + feed_ctx
@@ -627,9 +632,16 @@ def build_persona_prompt(db: Session, config) -> str:
             lines.append(f"Stay in character as {c.name} at all times. Respond as they would.")
             return "\n".join(lines) + look + own + mood + feed_ctx
 
+    # Erika remembers the Edge Runs she voiced.
+    try:
+        from services.arena.memory import prompt_section
+        arena_memory = prompt_section(db, None)
+    except Exception:
+        arena_memory = ""
+
     # Custom prompt saved by user takes priority — substitute {name} dynamically
     if getattr(config, 'companion_prompt', None):
-        return config.companion_prompt.replace('{name}', config.name or 'Erika')
+        return config.companion_prompt.replace('{name}', config.name or 'Erika') + arena_memory
 
     # Erika's own identity — based on her personality setting
     BASE = {
@@ -647,7 +659,7 @@ def build_persona_prompt(db: Session, config) -> str:
         'playful':   "Your name is {name}. You are mischievous and light, always one step ahead. You tease, you deflect, you leave things tantalizingly unfinished. Life is more fun when you're keeping him guessing.",
         'cold':      "Your name is {name}. You are composed, minimal, and deliberate. You don't give warmth freely — but when you do, it means something. Ice that might thaw, entirely on your terms.",
     }
-    return BASE.get(config.personality_base, BASE['warm']).format(name=config.name)
+    return BASE.get(config.personality_base, BASE['warm']).format(name=config.name) + arena_memory
 
 
 DEVICE_SYSTEM_SECTION = """

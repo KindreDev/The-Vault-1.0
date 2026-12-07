@@ -257,14 +257,6 @@ function CardViewer({ items, index, onIndex, onClose }) {
         <div className="mt-1 text-[13px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
           {[id.card_code, id.catalog_code && `${id.catalog_code} #${id.display_number}`, it.quantity > 1 && `×${it.quantity} copies`].filter(Boolean).join(' · ')}
         </div>
-        {card?.level && (
-          <div className="mt-2.5 flex items-center gap-2 text-[12px]" style={{ color: 'rgba(255,255,255,0.5)' }}>
-            <span>Lv {card.level}/{card.level_max}</span>
-            <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>
-              <div className="h-full rounded-full" style={{ width: `${card.cxp_for_next ? Math.min(100, (card.cxp / card.cxp_for_next) * 100) : 100}%`, background: 'var(--accent)' }} />
-            </div>
-          </div>
-        )}
         <div className="flex justify-between mt-3">
           <button onClick={() => go(-1)} disabled={index === 0} className="p-2.5 rounded-full disabled:opacity-25" style={{ background: 'var(--c-card)' }} aria-label="Previous"><ChevronLeft size={20} /></button>
           <button onClick={() => go(1)} disabled={index >= items.length - 1} className="p-2.5 rounded-full disabled:opacity-25" style={{ background: 'var(--c-card)' }} aria-label="Next"><ChevronRight size={20} /></button>

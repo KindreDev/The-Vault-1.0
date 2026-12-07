@@ -1978,3 +1978,186 @@ class AITagJob(Base):
     message        = Column(String, default="Queued")
     created_at     = Column(DateTime, default=func.now())
     updated_at     = Column(DateTime, default=func.now(), onupdate=func.now())
+
+
+# ── Arena: card battles against creators (docs/ARENA_RULES.md) ────────────────
+class ArenaDeck(Base):
+    """A player deck: one Leader, 20 cards (arena_deck_slots) and up to 3 Bond relics."""
+    __tablename__ = "arena_decks"
+
+    id             = Column(Integer, primary_key=True, index=True)
+    name           = Column(String, nullable=False, default="New deck")
+    leader_card_id = Column(Integer, ForeignKey("cards.id"), nullable=True)
+    relic_card_ids = Column(Text, default="[]", nullable=False)   # JSON list, max 3 Bond cards
+    created_at     = Column(DateTime, default=func.now())
+    updated_at     = Column(DateTime, default=func.now(), onupdate=func.now())
+    best_run       = Column(Integer, nullable=True)   # best Edge Run score with this deck
+
+
+class ArenaDeckSlot(Base):
+    __tablename__ = "arena_deck_slots"
+
+    id      = Column(Integer, primary_key=True, index=True)
+    deck_id = Column(Integer, ForeignKey("arena_decks.id"), nullable=False, index=True)
+    card_id = Column(Integer, ForeignKey("cards.id"), nullable=False, index=True)
+    count   = Column(Integer, default=1, nullable=False)
+
+    __table_args__ = (UniqueConstraint("deck_id", "card_id", name="uq_arena_deck_card"),)
+
+
+class TCGStarterDeck(Base):
+    """A creator/character whose Arena starter deck the Shop sells (up to 3 selected).
+
+    Rows stay after being unselected so the auto-saved deck and purchase count
+    survive picking her again later."""
+    __tablename__ = "tcg_starter_decks"
+
+    creator_id     = Column(Integer, ForeignKey("creators.id"), primary_key=True)
+    selected       = Column(Boolean, default=True, nullable=False)
+    position       = Column(Integer, default=0, nullable=False)
+    saved_deck_id  = Column(Integer, nullable=True)     # Arena deck auto-saved on the first purchase
+    purchase_count = Column(Integer, default=0, nullable=False)
+    updated_at     = Column(DateTime, default=func.now(), onupdate=func.now())
+
+
+class TCGStarterPurchase(Base):
+    """Replay receipt for a starter deck purchase, committed with its cards."""
+    __tablename__ = "tcg_starter_purchases"
+
+    request_id    = Column(String, primary_key=True)
+    creator_id    = Column(Integer, nullable=False, index=True)
+    price_paid    = Column(Integer, default=0, nullable=False)
+    purchased_at  = Column(DateTime, default=func.now(), nullable=False)
+    response_json = Column(Text, nullable=False)
+
+
+class ArenaMatch(Base):
+    """One battle. state_json is the engine state; cards_json holds the card
+    faces sent once to the client. Unfinished matches resume on reopen."""
+    __tablename__ = "arena_matches"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    mode          = Column(String, default="battle", nullable=False)
+    opponent_id   = Column(Integer, ForeignKey("creators.id"), nullable=True, index=True)
+    deck_id       = Column(Integer, ForeignKey("arena_decks.id"), nullable=True)
+    difficulty    = Column(String, default="normal", nullable=False)
+    status        = Column(String, default="active", nullable=False, index=True)  # active|won|lost
+    result_reason = Column(String, nullable=True)
+    seed          = Column(Integer, nullable=False)
+    state_json    = Column(Text, nullable=False)
+    cards_json    = Column(Text, nullable=False, default="{}")
+    rewards_json  = Column(Text, nullable=True)
+    stakes_json   = Column(Text, nullable=True)   # {"player": [card ids], "her": [card ids], "all_in", "double_of"}
+    ranked_json   = Column(Text, nullable=True)   # {"kind": "ranked" | "promotion", "offering", "tier"}
+    session_logged = Column(Boolean, default=False, nullable=False)
+    started_at    = Column(DateTime, default=func.now())
+    ended_at      = Column(DateTime, nullable=True)
+
+
+class ArenaCreatorProgress(Base):
+    """The player's record against one creator: wins, Conquered badge, rematch level."""
+    __tablename__ = "arena_creator_progress"
+
+    creator_id    = Column(Integer, ForeignKey("creators.id"), primary_key=True)
+    wins          = Column(Integer, default=0, nullable=False)
+    losses        = Column(Integer, default=0, nullable=False)
+    rematch_level = Column(Integer, default=0, nullable=False)
+    conquered_at  = Column(DateTime, nullable=True)
+    last_result   = Column(String, nullable=True)
+    last_played_at = Column(DateTime, nullable=True)
+    denied_until  = Column(DateTime, nullable=True)   # denial lock: no rematch before this (UTC)
+
+
+class ArenaPortrait(Base):
+    """A photo the player picked for one of her Arena moods (rules §10.4)."""
+    __tablename__ = "arena_portraits"
+
+    creator_id = Column(Integer, ForeignKey("creators.id"), primary_key=True)
+    mood       = Column(String, primary_key=True)        # soft / horny / angry / break
+    image_id   = Column(Integer, ForeignKey("images.id"), nullable=False)
+
+
+class ArenaStakeTransfer(Base):
+    """One card that changed hands because of a stake. The idempotency record:
+    settling a match twice finds these rows and skips what already moved."""
+    __tablename__ = "arena_stake_transfers"
+
+    id         = Column(Integer, primary_key=True, index=True)
+    match_id   = Column(Integer, ForeignKey("arena_matches.id"), nullable=False, index=True)
+    direction  = Column(String, nullable=False)          # win (she paid) | lose (the player paid)
+    idx        = Column(Integer, nullable=False)          # position in that side's stake list
+    card_id    = Column(Integer, ForeignKey("cards.id"), nullable=False)
+    copy_id    = Column(Integer, nullable=True)            # the copy given or deleted; null = nothing to take
+    done_at    = Column(DateTime, nullable=False)
+
+    __table_args__ = (UniqueConstraint("match_id", "direction", "idx", name="uq_arena_stake_transfer"),)
+
+
+class ArenaLadder(Base):
+    """One Ranked ladder entry: a creator ("c:<id>") or the player ("player")."""
+    __tablename__ = "arena_ladder"
+
+    key         = Column(String, primary_key=True)
+    creator_id  = Column(Integer, ForeignKey("creators.id"), nullable=True, index=True)
+    points      = Column(Integer, default=0, nullable=False, index=True)
+    tier        = Column(Integer, default=0, nullable=False)       # 0 Bronze … 6 Vault Legend
+    peak        = Column(Integer, default=0, nullable=False)
+    wins        = Column(Integer, default=0, nullable=False)
+    losses      = Column(Integer, default=0, nullable=False)
+    streak      = Column(Integer, default=0, nullable=False)       # + win streak, − loss streak
+    deck_json   = Column(Text, nullable=True)                      # simulated-match deck, cached per season
+    deck_season = Column(String, nullable=True)
+    updated_at  = Column(DateTime, default=func.now(), onupdate=func.now())
+
+
+class ArenaSeason(Base):
+    """One monthly Ranked season (lined up with the monthly TCG release)."""
+    __tablename__ = "arena_seasons"
+
+    id                 = Column(Integer, primary_key=True, index=True)
+    key                = Column(String, unique=True, nullable=False)   # 2026-12
+    started_at         = Column(DateTime, nullable=False)
+    ended_at           = Column(DateTime, nullable=True)
+    champion_key       = Column(String, nullable=True)
+    player_peak_points = Column(Integer, nullable=True)
+    player_peak_tier   = Column(Integer, nullable=True)
+    results_json       = Column(Text, nullable=True)
+
+
+class ArenaSimResult(Base):
+    """One Ranked result on the ladder: simulated, or the player's own match."""
+    __tablename__ = "arena_sim_results"
+
+    id         = Column(Integer, primary_key=True, index=True)
+    season_key = Column(String, index=True)
+    played_at  = Column(DateTime, index=True)
+    a_key      = Column(String, index=True)          # the winner
+    b_key      = Column(String, index=True)          # the loser
+    winner_key = Column(String)
+    delta_a    = Column(Integer, default=0)
+    delta_b    = Column(Integer, default=0)
+    rounds     = Column(Integer, default=0)
+    reason     = Column(String, nullable=True)
+    match_id   = Column(Integer, ForeignKey("arena_matches.id"), nullable=True)
+
+
+class ArenaCardEffect(Base):
+    """A card's Arena gameplay, rolled once from data/arena/effects.json and kept,
+    so a card always plays the same: cost, stats budget and its effect(s)."""
+    __tablename__ = "arena_card_effects"
+
+    card_id    = Column(Integer, ForeignKey("cards.id"), primary_key=True)
+    version    = Column(Integer, nullable=False, default=1)   # effects.json version it was rolled from
+    data       = Column(Text, nullable=False)                 # {"cost", "effects": [{"id", ...tier values}], "tax"}
+    rolled_at  = Column(DateTime, default=func.now())
+
+
+class ArenaMemory(Base):
+    """A short note about one Arena match for her AI chat persona (creator_id None = Erika)."""
+    __tablename__ = "arena_memories"
+
+    id         = Column(Integer, primary_key=True, index=True)
+    creator_id = Column(Integer, ForeignKey("creators.id"), nullable=True, index=True)
+    match_id   = Column(Integer, ForeignKey("arena_matches.id"), nullable=True)
+    created_at = Column(DateTime, nullable=False)
+    summary    = Column(Text, nullable=False)

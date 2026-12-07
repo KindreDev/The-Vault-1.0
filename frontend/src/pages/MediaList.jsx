@@ -1206,7 +1206,30 @@ export default function MediaList({ onlyVideos = false }) {
     const hasUrlTags = ['tags', 'tag', 'tag_ids', 'exclude_tags', 'exclude_tag_ids', 'tag_mode', 'exclude_mode']
       .some(key => searchParams.has(key))
     const urlCreator = parseInt(searchParams.get('creator_id'), 10)
-    if (hasUrlTags) {
+    let saved = null
+    try { saved = JSON.parse(sessionStorage.getItem(IL_STATE_KEY) || 'null') } catch {}
+    const restore = saved && {
+      ...DEFAULTS, ...saved,
+      activeTags: normalizeTagTokens(saved.activeTags || []),
+      excludedTags: normalizeTagTokens(saved.excludedTags || []),
+    }
+    // Coming back to a URL whose tags are the ones you already had (Back button)
+    // is the same view, not a fresh tag link: keep its sort and seed.
+    const sameTags = restore && hasUrlTags
+      && tagTokenKey(restore.activeTags) === tagTokenKey(tagTokensFromParams(searchParams, 'tags', 'tag_ids', 'tag'))
+      && tagTokenKey(restore.excludedTags) === tagTokenKey(tagTokensFromParams(searchParams, 'exclude_tags', 'exclude_tag_ids'))
+    const urlSort = searchParams.get('sort')
+    if (urlSort) {
+      // Dashboard "browse all" links: a fresh view in the widget's order.
+      _ilInitial.current = {
+        ...DEFAULTS, sortBy: urlSort,
+        sortDir: searchParams.get('dir') || (urlSort === 'filename' ? 'asc' : 'desc'),
+        randomSeed: urlSort === 'random' ? Math.random() || 0.5 : 0,
+        scriptedOnly: searchParams.get('scripted') === '1',
+      }
+    } else if (sameTags) {
+      _ilInitial.current = restore
+    } else if (hasUrlTags) {
       _ilInitial.current = {
         ...DEFAULTS,
         activeTags: tagTokensFromParams(searchParams, 'tags', 'tag_ids', 'tag'),
@@ -1218,13 +1241,7 @@ export default function MediaList({ onlyVideos = false }) {
       // "View all" links from a creator profile start a fresh filter on that creator
       _ilInitial.current = { ...DEFAULTS, creatorId: urlCreator }
     } else {
-      let saved = null
-      try { saved = JSON.parse(sessionStorage.getItem(IL_STATE_KEY) || 'null') } catch {}
-      _ilInitial.current = saved ? {
-        ...DEFAULTS, ...saved,
-        activeTags: normalizeTagTokens(saved.activeTags || []),
-        excludedTags: normalizeTagTokens(saved.excludedTags || []),
-      } : DEFAULTS
+      _ilInitial.current = restore || DEFAULTS
     }
   }
   const _init = _ilInitial.current
@@ -1273,6 +1290,9 @@ export default function MediaList({ onlyVideos = false }) {
       put('exclude_tag_ids', exclude.ids)
       put('tag_mode', tagMode === 'any' ? 'any' : null)
       put('exclude_mode', excludeMode === 'all' ? 'all' : null)
+      // A browse-all link's sort is read once on mount; dropping it means the
+      // Back button restores your current view instead of re-rolling it.
+      next.delete('sort'); next.delete('dir'); next.delete('scripted')
       return next
     }, { replace: true })
   }, [activeTags, excludedTags, tagMode, excludeMode, setSearchParams])
@@ -1405,6 +1425,11 @@ export default function MediaList({ onlyVideos = false }) {
       {label}
     </button>
   )
+
+  // Random with no seed (old saved state or a sort=random link) gets one, so it holds.
+  useEffect(() => {
+    if (sortBy === 'random' && !randomSeed) setRandomSeed(Math.random() || 0.5)
+  }, [sortBy, randomSeed])
 
   const handleSortChange = (val) => {
     if (val === 'random') setRandomSeed(Math.random())

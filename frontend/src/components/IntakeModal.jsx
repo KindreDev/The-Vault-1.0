@@ -64,9 +64,8 @@ export default function IntakeModal({ onClose }) {
   const [selected, setSelected] = useState(() => new Set())
   const [lastIdx, setLastIdx] = useState(null)
   const [scanning, setScanning] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [job, setJob] = useState(null)
-  const [report, setReport] = useState(null)
   const [importError, setImportError] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [preview, setPreview] = useState(null)
@@ -116,8 +115,14 @@ export default function IntakeModal({ onClose }) {
 
   const { data: status } = useQuery({
     queryKey: ['intake-status'], queryFn: () => intakeApi.status().then(r => r.data),
-    refetchInterval: scanning || busy ? 1000 : false,
+    // Keep polling while a scan runs or any queued sort is waiting/working.
+    refetchInterval: query => {
+      const s = query.state.data
+      return scanning || s?.running || s?.queued?.files || s?.queued?.folders ? 1000 : false
+    },
   })
+  const queuedFiles = status?.queued?.files || 0
+  const queuedFolders = status?.queued?.folders || 0
   const { data: creators = [] } = useQuery({
     queryKey: ['creators-all'], queryFn: () => creatorsApi.list({ limit: 2000 }).then(r => normList(r.data)),
   })
@@ -132,13 +137,29 @@ export default function IntakeModal({ onClose }) {
     qc.invalidateQueries({ queryKey: ['intake-folders'] })
     qc.invalidateQueries({ queryKey: ['intake-summary'] })
   }
-  // Reopening the Loading Bay mid-import picks the running job back up, so its
-  // progress and final report aren't lost when the window was closed.
-  const resumed = useRef(false)
+  // Queued sorts finish in the background. Each finished job is reported once:
+  // failed files are already back in the list (with their reason on the card).
+  const seenFinished = useRef(null)
   useEffect(() => {
-    if (resumed.current || !status) return
-    resumed.current = true
-    if (status.running && status.job_id && !job) { setBusy(true); setJob({ id: status.job_id }) }
+    if (!status) return
+    const finished = status.finished || {}
+    if (seenFinished.current === null) { seenFinished.current = new Set(Object.keys(finished)); return }
+    const fresh = Object.entries(finished).filter(([id]) => !seenFinished.current.has(id))
+    if (!fresh.length) return
+    fresh.forEach(([id, result]) => {
+      seenFinished.current.add(id)
+      if (result.failed || result.errors?.length) {
+        toast.error(`${result.label}: ${result.failed} ${t('failed — back in the Loading Bay')}`)
+        setImportError(previous => [previous, `${result.label}:`, ...result.errors, ...(result.warnings || [])].filter(Boolean).join('\n'))
+      } else {
+        toast.success(`${result.label} — ${t('done')}`)
+        if (result.warnings?.length) setImportError(previous => [previous, ...result.warnings].filter(Boolean).join('\n'))
+      }
+    })
+    refresh()
+    qc.invalidateQueries({ queryKey: ['galleries'] })
+    qc.invalidateQueries({ queryKey: ['creators'] })
+    qc.invalidateQueries({ queryKey: ['creators-all'] })
   }, [status]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (tab === 'galleries' && (mode === 'new_folder' || mode === 'existing_gallery')) setMode('creator_root')
@@ -146,21 +167,8 @@ export default function IntakeModal({ onClose }) {
   useEffect(() => {
     if (!job || status?.done_job_id !== job.id) return
     setScanning(false)
-    setBusy(false)
-    const results = status.report || []
-    const failed = results.filter(row => row.result === 'error')
-    const error = status.message?.match(/^(?:Commit error|Gallery import error):\s*(.*)$/)?.[1]
-    const warnings = [
-      ...results.filter(row => row.warning).map(row => row.warning),
-      ...(/was not registered|registration failed/.test(status.message || '') ? [status.message] : []),
-    ]
-    setReport(results.length ? results : null)
-    setImportError([error || failed.map(row => `${row.filename}: ${row.message}`).join('\n'), ...warnings].filter(Boolean).join('\n'))
-    if (!error && !failed.length) setSelected(new Set())
     setJob(null)
     refresh()
-    qc.invalidateQueries({ queryKey: ['galleries'] })
-    qc.invalidateQueries({ queryKey: ['creators'] })
   }, [job, status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setSelected(new Set()); setLastIdx(null) }, [tab, typeFilter, duplicateFilter, nameSearch, sortField, sortDir])
@@ -199,7 +207,7 @@ export default function IntakeModal({ onClose }) {
   }
 
   const startScan = async () => {
-    setScanning(true); setReport(null)
+    setScanning(true)
     try { const { data } = await intakeApi.scan(); setJob({ id: data.job_id }) }
     catch (error) { setScanning(false); toast.error(error?.response?.data?.detail || t('Failed to start scan')) }
   }
@@ -212,14 +220,20 @@ export default function IntakeModal({ onClose }) {
       if (duplicateCount && !window.confirm(
         `${duplicateCount} ${t('selected file(s) already match something in the vault.')}\n\n${t('Import them anyway? Use the duplicate filters if you want to ignore or delete them first.')}`)) return
     }
-    setBusy(true); setReport(null); setImportError('')
+    // Queue it and move on: the files leave this view now and sort in the
+    // background. Failures come back here and show in the Task Queue.
+    setSubmitting(true)
     try {
       const ids = [...selected]
       const { data } = tab === 'galleries'
         ? await intakeApi.commitFolders(ids, target)
         : await intakeApi.commit(ids, target)
-      setJob({ id: data.job_id })
-    } catch (error) { setBusy(false); setImportError(error?.response?.data?.detail || t('Could not start import')) }
+      toast.success(`${t('Queued')} ${data.count ?? ids.length} ${tab === 'galleries' ? t('folder(s)') : t('file(s)')}`)
+      setSelected(new Set()); setLastIdx(null)
+      refresh()
+      qc.invalidateQueries({ queryKey: ['intake-status'] })
+    } catch (error) { setImportError(error?.response?.data?.detail || t('Could not queue import')) }
+    finally { setSubmitting(false) }
   }
 
   const act = async action => {
@@ -247,7 +261,7 @@ export default function IntakeModal({ onClose }) {
     } catch (error) { toast.error(error?.response?.data?.detail || t('Bulk action failed')) }
   }
 
-  const running = scanning || busy
+  const running = scanning || !!status?.running
   const pct = status?.total ? Math.round(status.progress / status.total * 100) : 0
   return createPortal(
     <ModalLayer><div className="loading-bay-backdrop fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.78)' }}>
@@ -263,7 +277,7 @@ export default function IntakeModal({ onClose }) {
           <div className="flex flex-1 min-h-0">
             <main className="flex flex-col flex-1 min-w-0" style={{ borderRight: '1px solid rgba(255,255,255,.08)' }}>
               <div className="flex items-center gap-2 px-4 py-3 flex-wrap">
-                <button onClick={startScan} disabled={running} className="flex items-center gap-2 px-3 py-2 rounded-lg disabled:opacity-50" style={{ ...text, background: 'color-mix(in srgb,var(--c-green) 16%,transparent)' }}>
+                <button onClick={startScan} disabled={scanning} className="flex items-center gap-2 px-3 py-2 rounded-lg disabled:opacity-50" style={{ ...text, background: 'color-mix(in srgb,var(--c-green) 16%,transparent)' }}>
                   {scanning ? <Loader2 className="animate-spin" size={18} /> : <RefreshCw size={18} />}{t('Scan Loading Bay')}
                 </button>
                 {['files', 'galleries'].map(key => <button key={key} onClick={() => setTab(key)} className="px-3 py-2 rounded-lg" style={{ ...text, background: tab === key ? 'color-mix(in srgb,var(--accent) 25%,transparent)' : 'rgba(255,255,255,.05)' }}>{key === 'files' ? t('Loose files') : t('Gallery folders')}</button>)}
@@ -276,7 +290,7 @@ export default function IntakeModal({ onClose }) {
                 nameSearch={nameSearch} setNameSearch={setNameSearch} sortField={sortField}
                 setSortField={setSortField} sortDir={sortDir} setSortDir={setSortDir} t={t} />
 
-              {running && <div className="px-4 pb-3"><div className="flex justify-between" style={text}><span>{status?.message || t('Working…')}</span><span>{status?.progress || 0} / {status?.total || 0}</span></div><div className="h-2 mt-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,.08)' }}><div className="h-full" style={{ width: `${pct}%`, background: 'var(--accent)' }} /></div></div>}
+              {running && <div className="px-4 pb-3"><div className="flex justify-between gap-3" style={text}><span className="truncate">{status?.message || t('Working…')}</span><span className="flex-shrink-0">{(queuedFiles || queuedFolders) ? `${queuedFiles + queuedFolders} ${t('queued')} · ` : ''}{status?.progress || 0} / {status?.total || 0}</span></div><div className="h-2 mt-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,.08)' }}><div className="h-full" style={{ width: `${pct}%`, background: 'var(--accent)' }} /></div></div>}
 
               {tab === 'files' && duplicateFilter !== 'all' && <div className="flex gap-2 px-4 pb-3 flex-wrap">
                 <button onClick={() => bulkDuplicates('ignore', duplicateFilter !== 'exact')} className="px-3 py-2 rounded-lg" style={{ ...text, background: 'rgba(255,255,255,.07)' }}>{t('Ignore all matching duplicates')}</button>
@@ -299,8 +313,9 @@ export default function IntakeModal({ onClose }) {
               folderName={folderName} setFolderName={setFolderName} galleryId={galleryId} setGalleryId={setGalleryId}
               galleries={filteredGalleries} gallerySearch={gallerySearch} setGallerySearch={setGallerySearch}
               newName={newName} setNewName={setNewName} newType={newType} setNewType={setNewType}
-              folderConflict={folderConflict} setFolderConflict={setFolderConflict} report={report} importError={importError}
-              selectedCount={selected.size} busy={busy} onCommit={commit} onAction={act} t={t} />
+              folderConflict={folderConflict} setFolderConflict={setFolderConflict} importError={importError}
+              clearImportError={() => setImportError('')}
+              selectedCount={selected.size} busy={submitting} onCommit={commit} onAction={act} t={t} />
           </div>
         )}
       </div>
@@ -333,7 +348,7 @@ function FileCard({ item, selected, onToggle, onPreview, onDuplicate, t }) {
       <button onMouseDown={e => { e.stopPropagation(); onPreview() }} className="absolute top-2 right-2 p-2 rounded-lg" style={{ background: 'rgba(0,0,0,.72)' }} title={item.is_video ? t('Play video') : t('Preview')}><Eye size={18} /></button>
       {item.duplicate && <button onMouseDown={e => { e.stopPropagation(); onDuplicate() }} className="absolute bottom-2 left-2 px-2 py-1 rounded-lg flex items-center gap-1" style={{ ...text, background: 'rgba(0,0,0,.78)', color: item.duplicate.safe_to_auto_delete ? 'var(--c-green)' : 'var(--c-amber)' }}><AlertTriangle size={16} />{item.duplicate.safe_to_auto_delete ? t('EXACT') : t('VISUAL')}</button>}
       {selected && <span className="absolute bottom-2 right-2 rounded-full p-1" style={{ background: 'var(--accent)' }}><Check size={18} /></span>}
-    </div><div className="p-2"><div className="truncate" title={item.filename} style={text}>{item.filename}</div><div style={{ ...text, opacity: .55 }}>{fmtSize(item.file_size)}</div></div>
+    </div><div className="p-2"><div className="truncate" title={item.filename} style={text}>{item.filename}</div><div style={{ ...text, opacity: .55 }}>{fmtSize(item.file_size)}</div>{item.error && <div className="line-clamp-2" title={item.error} style={{ ...text, color: 'var(--c-pink)' }}>{t(item.error)}</div>}</div>
   </div>
 }
 
@@ -361,7 +376,7 @@ function DestinationPanel(props) {
   const qc = useQueryClient()
   const { tab, creators, creatorId, setCreatorId, creatorSearch, setCreatorSearch, mode, setMode,
     folderName, setFolderName, galleryId, setGalleryId, galleries, gallerySearch, setGallerySearch,
-    newName, setNewName, newType, setNewType, folderConflict, setFolderConflict, report, importError,
+    newName, setNewName, newType, setNewType, folderConflict, setFolderConflict, importError, clearImportError,
     selectedCount, busy, onCommit, onAction, t } = props
   const [choosingBase, setChoosingBase] = useState(false)
   const { data: intakeConfig } = useQuery({ queryKey: ['intake-config'], queryFn: () => intakeApi.getConfig().then(r => r.data) })
@@ -370,8 +385,7 @@ function DestinationPanel(props) {
     await qc.invalidateQueries({ queryKey: ['intake-config'] })
   }
   return <aside className="w-[410px] flex-shrink-0 flex flex-col"><div className="flex-1 overflow-y-auto p-4 space-y-4">
-    {importError && <div role="alert" className="p-3 rounded-lg whitespace-pre-wrap break-words" style={{ ...text, color: 'var(--c-pink)', background: 'color-mix(in srgb,var(--c-pink) 12%,transparent)' }}>{importError}</div>}
-    {report && <div className="p-3 rounded-lg" style={{ ...text, background: 'color-mix(in srgb,var(--c-green) 12%,transparent)' }}>{report.filter(r => r.result !== 'error').length} {t('completed')}{report.some(r => r.result === 'error') && ` · ${report.filter(r => r.result === 'error').length} ${t('failed')}`}</div>}
+    {importError && <div role="alert" className="relative p-3 pr-10 rounded-lg whitespace-pre-wrap break-words max-h-60 overflow-y-auto" style={{ ...text, color: 'var(--c-pink)', background: 'color-mix(in srgb,var(--c-pink) 12%,transparent)' }}><button onClick={clearImportError} className="absolute top-2 right-2 p-1 rounded" title={t('Dismiss')}><X size={18} /></button>{importError}</div>}
     <div className="font-semibold" style={text}>{t('Import destination')}</div>
     <button onClick={() => setMode('unsorted')} className="w-full text-left p-4 rounded-xl" style={{ ...text, background: mode === 'unsorted' ? 'color-mix(in srgb,var(--accent) 22%,transparent)' : 'rgba(255,255,255,.05)', border: `1px solid ${mode === 'unsorted' ? 'var(--accent)' : 'rgba(255,255,255,.1)'}` }}><div className="font-semibold flex items-center gap-2"><Inbox size={20} />{t('Import as unsorted')}</div><div className="mt-1" style={{ opacity: .65 }}>{t('No creator assignment. Move everything into your Unsorted folder and register it in the Vault.')}</div></button>
     {mode === 'unsorted' && <div className="p-3 rounded-lg break-all" style={{ ...text, color: intakeConfig?.unsorted_folder ? 'var(--c-green)' : 'var(--c-amber)', background: 'rgba(255,255,255,.04)' }}>{intakeConfig?.unsorted_folder ? <>{t('Destination:')} {intakeConfig.unsorted_folder}</> : t('Set an Unsorted folder in Loading Bay settings before importing.')}</div>}

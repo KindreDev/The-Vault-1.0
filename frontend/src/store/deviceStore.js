@@ -117,8 +117,58 @@ function _readMotionSettings() {
   catch { return normalizeMotionSettings(null) }
 }
 
+// ── Arena device setup (rules §2) ────────────────────────────────────────────
+// Speeds are strokes per minute. Stroke top/bottom are the physical limits the
+// Arena may use (0–100, top = tip end). Anything switched off is never used by
+// her attacks, the punishments or the player's own cards.
+export const ARENA_ZONES = ['tip', 'upper', 'middle', 'base', 'full']
+export const ARENA_RHYTHMS = ['steady', 'waves', 'bursts', 'slow_tease']
+export const ARENA_DEVICE_DEFAULTS = {
+  minSpm: 20,
+  maxSpm: 140,
+  strokeBottom: 0,
+  strokeTop: 100,
+  zones: Object.fromEntries(ARENA_ZONES.map(z => [z, true])),
+  rhythms: Object.fromEntries(ARENA_RHYTHMS.map(r => [r, true])),
+}
+
+export function normalizeArenaDevice(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  const minSpm = Math.round(_num(r.minSpm, ARENA_DEVICE_DEFAULTS.minSpm, 5, 200))
+  const strokeBottom = Math.round(_num(r.strokeBottom, 0, 0, 90))
+  const pick = (keys, src, fallbackKey) => {
+    const out = Object.fromEntries(keys.map(k => [k, src?.[k] === undefined ? true : !!src[k]]))
+    if (!Object.values(out).some(Boolean)) out[fallbackKey] = true   // never leave nothing to play
+    return out
+  }
+  return {
+    minSpm,
+    maxSpm: Math.round(_num(r.maxSpm, ARENA_DEVICE_DEFAULTS.maxSpm, minSpm + 5, 300)),
+    strokeBottom,
+    strokeTop: Math.round(_num(r.strokeTop, 100, strokeBottom + 10, 100)),
+    zones: pick(ARENA_ZONES, r.zones, 'full'),
+    rhythms: pick(ARENA_RHYTHMS, r.rhythms, 'steady'),
+  }
+}
+
+function _readArenaDevice() {
+  try { return normalizeArenaDevice(JSON.parse(localStorage.getItem('vault_arena_device') || 'null')) }
+  catch { return normalizeArenaDevice(null) }
+}
+
 // ── Store ─────────────────────────────────────────────────────────────────────
 export const useDeviceStore = create((set, get) => ({
+
+  // ── Arena device setup (see ARENA_DEVICE_DEFAULTS) ─────────────────────────
+  arenaDevice: _readArenaDevice(),
+  setArenaDevice: (patch) => {
+    const arenaDevice = normalizeArenaDevice({ ...get().arenaDevice, ...patch })
+    try { localStorage.setItem('vault_arena_device', JSON.stringify(arenaDevice)) } catch {}
+    set({ arenaDevice })
+  },
+  // Live Arena output for the board's device panel: { spm, speed, zone, rhythm,
+  // strokeMin, strokeMax, held, label } or null when the Arena is not driving.
+  arenaRuntime: null,
 
   // ── Funscript motion shaping (see MOTION_DEFAULTS) ──────────────────────────
   motion: _readMotionSettings(),
@@ -154,7 +204,7 @@ export const useDeviceStore = create((set, get) => ({
   },
 
   // ── Mode ────────────────────────────────────────────────────────────────────
-  // 'off' | 'freestyle' | 'funscript'
+  // 'off' | 'freestyle' | 'funscript' | 'arena' (the Arena page drives strokes)
   mode:         'off',
   previousMode: 'off',   // used to restore freestyle after funscript ends
 

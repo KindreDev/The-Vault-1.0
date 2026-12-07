@@ -68,6 +68,18 @@ const SORTS = [
 ]
 const GALLERY_SORT_STORAGE_KEY = 'vault_galleryview_sort'
 
+const GALLERY_SEED_STORAGE_KEY = 'vault_galleryview_seed'
+
+function readGallerySeed() {
+  let seed = 0
+  try { seed = parseFloat(sessionStorage.getItem(GALLERY_SEED_STORAGE_KEY) || '0') || 0 } catch {}
+  if (!seed) {
+    seed = Math.random() || 0.5
+    try { sessionStorage.setItem(GALLERY_SEED_STORAGE_KEY, String(seed)) } catch {}
+  }
+  return seed
+}
+
 function readSavedGallerySort() {
   try {
     const saved = localStorage.getItem(GALLERY_SORT_STORAGE_KEY)
@@ -1737,7 +1749,13 @@ export default function GalleryView() {
   const initialSort = useRef(readSavedGallerySort()).current
   const [sortBy, setSortBy] = useState(initialSort)
   const [mediaSearch, setMediaSearch] = useState('')
-  const [randomSeed, setRandomSeed] = useState(() => initialSort === 'random' ? Math.random() : 0)
+  // The shuffle seed lives for the whole session, so leaving a gallery and
+  // coming back (or rating a file, which refetches) keeps the random order.
+  const [randomSeed, setRandomSeedState] = useState(() => (initialSort === 'random' ? readGallerySeed() : 0))
+  const setRandomSeed = (seed) => {
+    setRandomSeedState(seed)
+    try { sessionStorage.setItem(GALLERY_SEED_STORAGE_KEY, String(seed)) } catch {}
+  }
   const [renderLimit, setRenderLimit] = useState(GALLERY_RENDER_BATCH)
   const [isRenaming, setIsRenaming] = useState(false)
   const [editName, setEditName] = useState('')

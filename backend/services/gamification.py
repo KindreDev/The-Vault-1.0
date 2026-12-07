@@ -46,6 +46,7 @@ def _get_title(level: int) -> str:
 # ── XP reward table ───────────────────────────────────────────────────────────
 XP_REWARDS = {
     "session_logged":      40,
+    "edge_run_finished":   30,
     "image_rated":          3,
     "gallery_rated":        5,
     "creator_added":       75,
@@ -84,6 +85,7 @@ ALL_DAILY_QUESTS = [
     {"key": "rate_spree",      "title": "Rating spree",       "description": "Rate 10 images today",              "xp_reward": 75,  "credit_reward": 25,  "target": 10, "icon": "ti-star-filled"},
     {"key": "double_goon",     "title": "Double tap",         "description": "Count 2 Os today",                  "xp_reward": 95,  "credit_reward": 35,  "target": 2,  "icon": "ti-droplet-filled"},
     {"key": "curate_galleries","title": "Curator's eye",      "description": "Curate 5 galleries",                "xp_reward": 70,  "credit_reward": 25,  "target": 5,  "icon": "ti-sparkles"},
+    {"key": "finish_edge_run", "title": "Finish an Edge Run", "description": "Finish an Arena Edge Run",          "xp_reward": 80,  "credit_reward": 30,  "target": 1,  "icon": "ti-flame"},
 ]
 DAILY_POOL_SIZE = 4
 
@@ -205,6 +207,7 @@ ACHIEVEMENTS = [
 # ── Quest trigger map (action → list of quest keys that advance) ──────────────
 QUEST_TRIGGER_MAP = {
     "session_logged":   ["log_session", "session_streak", "session_binge", "ten_sessions", "fifty_sessions", "hundred_sessions"],
+    "edge_run_finished": ["finish_edge_run"],
     "image_rated":      ["rate_images", "rate_spree"],
     "tag_added":        ["tag_images", "tag_spree", "tag_master_week", "tag_master", "tag_legend"],
     "creator_added":    ["add_creator", "five_creators", "ten_creators", "twenty_five_creators", "fifty_creators"],
@@ -683,7 +686,15 @@ def credit_orgasm(db: Session, image_ids: list) -> dict:
     for img in images:
         img.cum_count = (img.cum_count or 0) + 1
         from services.bond_cards import sync_bond_card_for_image
-        sync_bond_card_for_image(db, img, live_event=True)
+        # A Bond card visual can't always be built (most videos have no stored
+        # width/height). That must never throw away the cum itself, so the Bond
+        # update runs in a savepoint and only its own changes roll back.
+        try:
+            with db.begin_nested():
+                sync_bond_card_for_image(db, img, live_event=True)
+        except Exception as error:  # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).warning("Bond card update skipped for image %s: %s", img.id, error)
         if img.gallery_id:
             gallery_ids.add(img.gallery_id)
 

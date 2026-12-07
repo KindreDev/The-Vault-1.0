@@ -12,6 +12,7 @@ backend/vault.db
 backend/vault.db-wal
 backend/vault.db-shm
 backend/vault.db.pre_restore_*
+backend/arena_counts.json
 backend/thumbs/
 backend/vault_config.json
 backend/dedup_ignored.json

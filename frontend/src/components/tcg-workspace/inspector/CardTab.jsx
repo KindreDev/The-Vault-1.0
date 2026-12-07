@@ -77,16 +77,11 @@ function Progress({ detail }) {
   const sets = detail.progress?.sets || []
   const person = detail.progress?.person
   const personName = card.creator_name || card.display_name
-  const hasLevel = card.level_max > 1
-  if (!sets.length && !person && !hasLevel) return null
+  if (!sets.length && !person) return null
   return <Section title={t('Collection')}>
     <div className="tcgcw-progress-list">
       {sets.map(item => <ProgressBar key={item.set_id} label={item.name || t('Set')} note={item.release_name} value={item.owned} max={item.total} />)}
       {person && <ProgressBar label={t("{name}'s cards", { name: personName })} value={person.owned} max={person.total} />}
-      {hasLevel && (card.level >= card.level_max
-        ? <ProgressBar label={t('Card level {level}', { level: card.level })} value={1} max={1} count={t('Max level')} />
-        : <ProgressBar label={t('Card level {level}', { level: card.level })} note={t('{xp} XP to level {next}', { xp: Math.max(0, (card.cxp_for_next || 0) - (card.cxp || 0)), next: card.level + 1 })}
-                       value={card.cxp || 0} max={card.cxp_for_next || 1} count={`${card.cxp || 0} / ${card.cxp_for_next || 0} XP`} />)}
     </div>
   </Section>
 }

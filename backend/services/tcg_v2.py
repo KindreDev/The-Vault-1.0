@@ -882,6 +882,8 @@ def seed_pack_products(db: Session) -> None:
         ))
     db.flush()
     _backfill_release_products(db)
+    from services.tcg_featured import ensure_featured_slots
+    ensure_featured_slots(db)
 
 
 def seed_workshop(db: Session) -> None:
@@ -3960,6 +3962,11 @@ def _card_identity(db: Session, card: Card, entry: TCGChecklistEntry | None = No
     }
 
 
+def _featured_meta(product: TCGPackProduct) -> dict | None:
+    from services.tcg_featured import featured_meta
+    return featured_meta(product)
+
+
 def _pack_display_context(product: TCGPackProduct, release: TCGRelease | None) -> tuple[str, int, str]:
     db = object_session(product)
     if release:
@@ -3968,6 +3975,12 @@ def _pack_display_context(product: TCGPackProduct, release: TCGRelease | None) -
             if db else 0
         ) or 0
         return release.name, int(set_count), f"{product.card_count} cards from {release.name}" + (f" across {set_count} sets" if int(set_count) > 1 else "")
+    featured = _featured_meta(product)
+    if featured:
+        name = featured.get("subject_name") or "her"
+        if product.product_kind == "featured_premium":
+            return "Featured", 0, f"Every card is {name}, with boosted rarity"
+        return "Featured", 0, f"From every release, at least 1 {name} card and better odds for more"
     if product.product_kind == "weekly_protection":
         return "Selected published release", 0, f"{product.card_count} cards from your selected published release"
     if product.product_kind == "limited":
@@ -3981,8 +3994,14 @@ def pack_dict(product: TCGPackProduct, release: TCGRelease | None = None) -> dic
     launch_active = bool(launch_ends and now < launch_ends and product.launch_price is not None)
     release_name, set_count, pool_summary = _pack_display_context(product, release)
     eligible_pool = _json(product.eligible_pool_json, {})
+    featured = eligible_pool.get("featured") if isinstance(eligible_pool, dict) else None
+    if featured:
+        # The frozen card id list is only for opening; don't ship it to the Shop.
+        featured = {key: value for key, value in featured.items() if key != "card_ids"}
+        eligible_pool = {**eligible_pool, "featured": featured}
     return {
         "id": product.id, "code": product.code, "name": product.name,
+        "featured": featured,
         "targetable_card_type": bool(
             release and product.product_kind == "release_standard"
             and release.release_kind == "foundation"
@@ -4041,6 +4060,10 @@ def list_packs(db: Session) -> list[dict]:
             }
             pack["preview_art_urls_by_release"] = previews_by_release
             pack["preview_art_urls"] = preview_art_urls
+        elif _featured_meta(product):
+            pack["preview_art_urls"] = _published_v2_preview_art_urls(
+                db, card_ids=_featured_meta(product).get("card_ids") or [],
+            ) or preview_art_urls
         else:
             pack["preview_art_urls"] = preview_art_urls
         packs.append(pack)
@@ -4102,6 +4125,11 @@ def _eligible_pack_query(db: Session, product: TCGPackProduct, selected_release_
     query = query.filter(Card.card_type.notin_([CardType.hof, CardType.bond]))
     if product.product_kind in {"release_standard", "release_premium"}:
         query = query.filter(TCGChecklistEntry.release_id == product.release_id)
+    elif product.product_kind == "featured_premium":
+        card_ids = (_featured_meta(product) or {}).get("card_ids") or []
+        if not card_ids:
+            raise ValueError("This featured pack has no cards")
+        query = query.filter(TCGChecklistEntry.card_id.in_(card_ids))
     elif product.product_kind == "weekly_protection":
         if not selected_release_id:
             raise ValueError("Select a published release before opening the weekly protection pack")
@@ -4130,14 +4158,19 @@ def _existing_pack_preview_thumb(path: str | None) -> str | None:
     return f"/thumbs/{thumb_name}"
 
 
-def _published_v2_preview_art_urls(db: Session, *, limit: int = 24) -> list[str]:
-    """Sample existing thumbnails from the complete published V2 card pool."""
+def _published_v2_preview_art_urls(db: Session, *, limit: int = 24, card_ids: list[int] | None = None) -> list[str]:
+    """Sample existing thumbnails from the complete published V2 card pool
+    (or only from card_ids, for a featured pack)."""
     query = db.query(TCGChecklistEntry).join(
         TCGRelease, TCGChecklistEntry.release_id == TCGRelease.id,
     ).join(Card, TCGChecklistEntry.card_id == Card.id).filter(
         TCGRelease.status == "published",
         Card.is_legacy.is_(False),
     )
+    if card_ids is not None:
+        if not card_ids:
+            return []
+        query = query.filter(Card.id.in_(list(card_ids)[:5000]))
     candidates = query.with_entities(
         TCGChecklistEntry.collector_position,
         TCGChecklistEntry.collector_suffix,
@@ -4231,11 +4264,28 @@ def _weighted_rarity(rng: random.Random, odds: dict) -> str:
     return rng.choices(labels, weights=weights, k=1)[0]
 
 
+def _nearest_rarity_pool(entries, rarity: str, used: set[int]) -> list:
+    """Closest rarity that still has an unused card: one step down, one up, two down…"""
+    if rarity not in PACK_RARITIES:
+        return []
+    index = PACK_RARITIES.index(rarity)
+    for step in range(1, len(PACK_RARITIES)):
+        for other in (index - step, index + step):
+            if 0 <= other < len(PACK_RARITIES):
+                pool = [entry for entry in entries
+                        if entry.published_rarity == PACK_RARITIES[other] and entry.card_id not in used]
+                if pool:
+                    return pool
+    return []
+
+
 def _pick_pack_entry(
     rng: random.Random, entries: list[TCGChecklistEntry | _FrozenPackEntry], rarity: str,
-    used: set[int], owned: set[int], prioritize_missing: bool,
+    used: set[int], owned: set[int], prioritize_missing: bool, nearest_rarity: bool = False,
 ) -> TCGChecklistEntry | _FrozenPackEntry:
     exact = [entry for entry in entries if entry.published_rarity == rarity and entry.card_id not in used]
+    if not exact and nearest_rarity:
+        exact = _nearest_rarity_pool(entries, rarity, used)
     pool = exact or [entry for entry in entries if entry.card_id not in used] or entries
     if not pool:
         raise ValueError(f"The eligible pool has no card available for the {rarity} slot")
@@ -4252,6 +4302,7 @@ PACK_SLOT_ATTEMPTS = 12
 def _pick_preparable_entry(
     db: Session, rng: random.Random, pool: list, all_entries: list, rarity: str,
     used: set[int], owned: set[int], unusable: set[int], prioritize_missing: bool,
+    nearest_rarity: bool = False,
 ):
     """Pick a card for one slot and prepare its face (the same contract the
     collection uses). A card that can't be prepared is skipped for the rest of
@@ -4264,7 +4315,7 @@ def _pick_preparable_entry(
             usable = [entry for entry in candidates if entry.card_id not in unusable]
             if not usable:
                 break
-            entry = _pick_pack_entry(rng, usable, rarity, used, owned, prioritize_missing)
+            entry = _pick_pack_entry(rng, usable, rarity, used, owned, prioritize_missing, nearest_rarity)
             card = entry.card if isinstance(entry, TCGChecklistEntry) else db.get(Card, entry.card_id)
             if card is None:
                 unusable.add(entry.card_id)
@@ -4462,6 +4513,15 @@ def open_pack_product(
         target_entries = [entry for entry in entries if entry.card_id in target_ids]
         if not target_entries:
             raise ValueError(f"No eligible {target_card_type} cards are available in this Founder Choice Booster pool")
+    # Featured Booster: one guaranteed slot of hers and a fixed chance per other
+    # slot (tcg_featured). Her cards were frozen when the slot was created.
+    featured = _featured_meta(product)
+    featured_entries = []
+    if featured and product.product_kind == "featured_base":
+        featured_ids = set(featured.get("card_ids") or [])
+        featured_entries = [entry for entry in entries if entry.card_id in featured_ids]
+        if not featured_entries:
+            raise ValueError("None of her cards are available in this featured pack right now")
     current_owned = {card_id for (card_id,) in db.query(CardInventory.card_id).filter(CardInventory.quantity > 0).all()}
     owned = set(product_snapshot.get("owned_card_ids", current_owned)) if product_snapshot else current_owned
     earned_by_rarity: dict[str, list] = {}
@@ -4495,13 +4555,20 @@ def open_pack_product(
     selected: list[tuple[TCGChecklistEntry | _FrozenPackEntry, str]] = []
     target_count = (math.ceil(card_count / 2) if target_card_type in {"image", "gallery"} else 1) if target_card_type else 0
     target_slots = set(rng.sample(range(card_count), target_count)) if target_count else set()
+    featured_slots: set[int] = set()
+    if featured_entries:
+        from services.tcg_featured import FEATURED_SLOT_CHANCE
+        guaranteed_slot = rng.randrange(card_count)
+        featured_slots = {slot for slot in range(card_count)
+                          if slot == guaranteed_slot or rng.random() < FEATURED_SLOT_CHANCE}
+    nearest_rarity = bool(featured)
     # Cards whose face can't be prepared (missing file, failed mask…) are
     # skipped and replaced, so one bad card never fails the whole pack.
     unusable: set[int] = set()
     earned_slots = []
     for slot_index, rarity in enumerate(slot_rarities):
         entry = None
-        if slot_index not in target_slots:
+        if slot_index not in target_slots and slot_index not in featured_slots:
             earned_choices = [
                 item for item in earned_by_rarity.get(rarity, [])
                 if item.card_id not in used and item.card_id not in unusable
@@ -4516,14 +4583,18 @@ def open_pack_product(
                 except ValueError:
                     entry = None
         if entry is None:
-            pool = target_entries if slot_index in target_slots else entries
+            pool = (target_entries if slot_index in target_slots
+                    else featured_entries if slot_index in featured_slots else entries)
             entry = _pick_preparable_entry(
                 db, rng, pool, entries, rarity, used, owned, unusable,
                 prioritize_missing=bool(rules.get("prioritize_missing")),
+                nearest_rarity=nearest_rarity,
             )
         if len(entries) >= card_count or slot_index in earned_slots:
             used.add(entry.card_id)
-        selected.append((entry, f"TARGET_{target_card_type.upper()}:{rarity}" if slot_index in target_slots else rarity))
+        slot_rule = (f"TARGET_{target_card_type.upper()}:{rarity}" if slot_index in target_slots
+                     else f"FEATURED:{rarity}" if slot_index in featured_slots else rarity)
+        selected.append((entry, slot_rule))
     opening = TCGPackOpening(
         product_id=product.id, price_paid=price, opening_seed=seed,
         selected_release_id=selected_release_id,
@@ -4539,6 +4610,10 @@ def open_pack_product(
             "target_card_type": target_card_type,
             "target_guaranteed_slots": sorted(target_slots),
             "target_guarantee_count": target_count,
+            "featured": {
+                "slot_key": featured.get("slot_key"), "subject_id": featured.get("subject_id"),
+                "subject_kind": featured.get("subject_kind"), "slots": sorted(featured_slots),
+            } if featured else None,
             "slot_rarities": slot_rarities,
             "guaranteed_slots": guarantees, "odds": odds, "duplicate_protection": rules,
             "replacement_rules": _json(product.replacement_rules, {}),
@@ -4858,11 +4933,22 @@ def update_presentation_override(db: Session, card_id: int, values: dict) -> dic
         mask_values = values["mask"] or {}
         if not isinstance(mask_values, dict):
             raise ValueError("Mask presentation settings must be an object")
-        if "subject_coverage_tolerance" in mask_values:
+        if mask_values.get("min_mask_quality") is not None:
+            from services.masking import MIN_QUALITY, MIN_QUALITY_OVERRIDE
+
+            try:
+                floor = float(mask_values["min_mask_quality"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Minimum mask quality must be a number") from exc
+            if not math.isfinite(floor) or not MIN_QUALITY_OVERRIDE <= floor <= MIN_QUALITY:
+                raise ValueError(
+                    f"Minimum mask quality must be between {MIN_QUALITY_OVERRIDE:.2f} and "
+                    f"{MIN_QUALITY:.2f}"
+                )
+            mask_values["min_mask_quality"] = floor
+        if mask_values.get("subject_coverage_tolerance") is not None:
             from services.scene_cards import MAX_COVERAGE, MAX_SCENE_COVERAGE_OVERRIDE
 
-            if _enum(card.card_type) != CardType.image.value:
-                raise ValueError("Subject coverage tolerance is only available for Scene cards")
             try:
                 tolerance = float(mask_values["subject_coverage_tolerance"])
             except (TypeError, ValueError) as exc:

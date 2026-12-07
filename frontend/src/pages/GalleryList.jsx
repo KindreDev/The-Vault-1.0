@@ -1472,6 +1472,7 @@ export default function GalleryList() {
     search: search || undefined,
     sort_by: sortBy,
     sort_dir: sortBy !== 'random' ? sortDir : undefined,
+    _seed: sortBy === 'random' ? randomSeed || undefined : undefined,
     creator_id: creatorFilter.length > 0 ? creatorFilter.join(',') : undefined,
     creator_mode: creatorFilter.length > 1 && creatorMode === 'all' ? 'all' : undefined,
     creator_type: creatorType || undefined,
@@ -1567,6 +1568,10 @@ export default function GalleryList() {
       setParams({ sort: val !== 'date_added' ? val : null, dir: val === 'name' ? 'asc' : 'desc', seed: null, page: null })
     }
   }, [setParams])
+  // A link that says sort=random without a seed gets one, so the order holds.
+  useEffect(() => {
+    if (sortBy === 'random' && !randomSeed) setParam('seed', String(Math.random()))
+  }, [sortBy, randomSeed, setParam])
 
   const setSortDir = useCallback((dir) => setParam('dir', dir), [setParam])
 

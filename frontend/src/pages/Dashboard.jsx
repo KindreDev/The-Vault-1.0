@@ -942,7 +942,7 @@ export default function Dashboard() {
               <div className="flex items-center gap-2 text-[17px] font-medium text-[rgba(255,255,255,0.85)]">
                 <Star size={16} style={{ color: 'var(--c-amber)' }} /> {t('Your favorites')}
               </div>
-              <button onClick={() => navigate('/creators')} className="text-[15px] cursor-pointer" style={{ color: 'var(--c-accent)' }}>{t('manage')}</button>
+              <button onClick={() => navigate('/creators?fav=1')} className="text-[15px] cursor-pointer" style={{ color: 'var(--c-accent)' }}>{t('manage')}</button>
             </div>
             <div className="grid gap-3 overflow-hidden pb-1 select-none"
                  style={{ gridTemplateColumns: `repeat(${dashboardCardLimit}, minmax(0, 1fr))` }}>
@@ -986,7 +986,7 @@ export default function Dashboard() {
                   <div className="flex items-center gap-2 text-[17px] font-medium text-[rgba(255,255,255,0.85)]">
                     <Clock size={16} style={{ color: 'rgba(255,255,255,0.4)' }} /> {t('Recently added')}
                   </div>
-                  <button onClick={() => navigate('/galleries')} className="text-[15px] cursor-pointer" style={{ color: 'var(--c-accent)' }}>{t('view all')}</button>
+                  <button onClick={() => navigate('/galleries?sort=date_added')} className="text-[15px] cursor-pointer" style={{ color: 'var(--c-accent)' }}>{t('view all')}</button>
                 </div>
                 <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${dashboardCardLimit}, minmax(0, 1fr))` }}>
                   {recent.slice(0, dashboardCardLimit * rowsOf('recent')).map(g => (

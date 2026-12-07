@@ -128,7 +128,6 @@ class CreatorUpdate(CreatorBase):
 class CreatorOut(CreatorBase):
     id: int
     card_rarity: str
-    card_level: int
     avatar_path: Optional[str] = None
     banner_path: Optional[str] = None
     wiki_synced: Optional[datetime]

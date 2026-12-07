@@ -122,7 +122,8 @@ def _ensure_worker():
             threading.Thread(target=_worker_loop, daemon=True).start()
 
 
-def submit(task_type: str, label: str, start_fn, poll_fn, cancel_fn, *, task_id: str | None = None) -> str:
+def submit(task_type: str, label: str, start_fn, poll_fn, cancel_fn, *, task_id: str | None = None,
+           on_remove=None) -> str:
     """Queue a task. Returns the task id."""
     _ensure_worker()
     task_id = task_id or str(uuid.uuid4())[:8]
@@ -142,6 +143,7 @@ def submit(task_type: str, label: str, start_fn, poll_fn, cancel_fn, *, task_id:
         '_poll_fn':    poll_fn,
         '_cancel_fn':  cancel_fn,
         '_cancelled':  False,
+        '_on_remove':  on_remove,   # runs if the task is removed before it starts
     }
     with _lock:
         _queue.append(task)
@@ -168,6 +170,11 @@ def remove_queued(task_id: str) -> bool:
                 break
     if not removed_task:
         return False
+    if removed_task.get('_on_remove'):
+        try:
+            removed_task['_on_remove']()
+        except Exception:
+            pass
     if removed_task.get('type') == 'foundation_refresh':
         try:
             from services.foundation_refresh import mark_removed_from_queue

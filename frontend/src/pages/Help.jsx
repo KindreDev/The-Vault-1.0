@@ -11,7 +11,7 @@ import {
   Target, Trash2, Save, FolderOpen, Hash, ChevronRight,
   Info, ScanLine, Filter, RotateCcw, PanelRight, Gamepad2,
   TrendingUp, ArrowRight, Layers3, WifiOff, Bot, MessageSquare,
-  Download, CheckCircle, AlertTriangle, Hammer, Keyboard,
+  Download, CheckCircle, AlertTriangle, Hammer, Keyboard, Swords,
 } from 'lucide-react'
 import { HOTKEY_GROUPS, HOTKEY_ACTIONS, bindingToDisplay, SCOPE_VIEWER } from '../lib/hotkeys'
 import { useVaultStore } from '../store/vault'
@@ -1129,6 +1129,118 @@ function CollectionRoomContent() {
   )
 }
 
+// ── Arena ─────────────────────────────────────────────────────────────────────
+// Rows of [label, text] as label/description lines.
+function HelpRows({ rows }) {
+  return (
+    <div className="space-y-2.5 text-[16px] text-white/55">
+      {rows.map(([label, text]) => (
+        <p key={label} className="leading-snug"><strong className="text-white/80"><LocalizedText text={label}/></strong>{' '}<LocalizedText text={text}/></p>
+      ))}
+    </div>
+  )
+}
+
+function ArenaContent() {
+  return (
+    <div className="space-y-3">
+      <Section title="What the Arena is" icon={Swords} defaultOpen accentColor="var(--c-pink)">
+        <SectionBody>
+          <p className="text-[17px] text-white/55 leading-relaxed mb-3"><LocalizedText text="A card game against your own creators. You build a deck from your TCG cards and fight her with her own content while the device works on you. Break her Stamina to win. Cum at the wrong moment and you lose."/></p>
+          <p className="text-[17px] text-white/55 leading-relaxed"><LocalizedText text="Your first match is a guided tutorial: the game points at every button and explains each rule as it comes up. Replay it any time with the graduation-cap button in the Arena header."/></p>
+        </SectionBody>
+      </Section>
+
+      <Section title="Modes" icon={Gamepad2} accentColor="var(--c-accent)">
+        <SectionBody><HelpRows rows={[
+          ['Quick match:', 'pick a deck and a difficulty, the roulette picks the girl.'],
+          ['Custom match:', 'pick the girl yourself, plus difficulty and optional card stakes.'],
+          ['Ranked:', 'climb from Bronze to Vault Legend. The game picks a girl near your rank, your tier sets the difficulty and every match bets cards.'],
+          ['Edge Run:', 'solo, no opponent. Build Heat with your cards, Edge to bank points, don\'t hit 100.'],
+          ['Decks:', 'build and edit decks. History: your past battles.'],
+        ]}/></SectionBody>
+      </Section>
+
+      <Section title="Building a deck" icon={Layers} accentColor="var(--c-amber)">
+        <SectionBody><HelpRows rows={[
+          ['A deck is', '1 Leader + 20 cards + up to 3 Bond cards, all cards you own. Max 3 copies of a card, 1 of an SPR or HOF card.'],
+          ['Leader:', 'a Creator or Character card. Never drawn. Boosts cards of the same creator and adds its style: Vigor (Stamina), Fierce (damage), Guard (blocks) or Tease (longer climax window).'],
+          ['Girls:', 'Scenes, Cosplay and Collabs stay on the board and attack.'],
+          ['Skills:', 'Galleries and Hall of Fame cards act once. About a third of your Scenes flip into Skills each match (Calm, Shift, Dare).'],
+          ['Cost:', 'rarity sets the energy cost: C 1, R 2, SR 3, UR 4, SPR 5. Put some cheap cards in: energy starts at 1.'],
+          ['Bond cards:', 'up to 3 per deck, in their own slots. They are never drawn: each one gives a bonus all match long, like extra Stamina, extra blocks, a longer climax window, or picking which Scene flips.'],
+        ]}/></SectionBody>
+      </Section>
+
+      <Section title="A battle, turn by turn" icon={Swords} accentColor="var(--c-pink)">
+        <SectionBody><HelpRows rows={[
+          ['Energy:', '1 on turn 1, +1 every turn, max 6.'],
+          ['Your turn:', 'play cards, attack with awake girls (click your girl, then her portrait or one of her girls), then End turn.'],
+          ['Warming up:', 'a new girl attacks from your next turn, but she can Cover right away.'],
+          ['Composure:', 'a girl\'s bar. Hits and her own attacks drain it. At 0 she\'s flustered and leaves.'],
+          ['Cover:', 'when she attacks you, throw one of your girls in front of the hit, or take it. A girl who stays gets Heated: next attack ×1.5.'],
+          ['Counter:', 'a card you keep in hand and play into her attack, with energy you saved on your turn. A Counter girl jumps in and takes the hit, a Counter Gallery blocks half or all of it.'],
+          ['Her turn:', 'she plays her cards, then attacks. Her content plays on the stage while the device runs.'],
+          ['Taunt:', 'one per turn. It can make her soft, horny (damage) or angry. A failed taunt costs you 3 Stamina, a backfire gets you milked.'],
+          ['Sudden death:', 'from round 13 both sides take growing damage every turn.'],
+        ]}/></SectionBody>
+      </Section>
+
+      <Section title="Edge and Cum" icon={Droplets} accentColor="var(--c-red, #ff4d6d)">
+        <SectionBody>
+          <p className="text-[16px] text-white/55 mb-3"><LocalizedText text="Both buttons always work (E and C on the keyboard). Every press is logged in your Vault stats. The small word under each button says what a press does right now."/></p>
+          <HelpRows rows={[
+            ['Edge during her attack:', 'uses a block, the rest of the hit is halved. No blocks left: you beg, and her personality decides.'],
+            ['Edge on your turn:', 'the device slows, you lose 1 energy.'],
+            ['Edge during your card:', 'its damage is halved.'],
+            ['Edge during a Dare:', 'the Dare fails, she gets a free hit.'],
+            ['Cum:', 'means "I\'m cumming right now". Anywhere except your own climax window, you lose.'],
+          ]}/>
+        </SectionBody>
+      </Section>
+
+      <Section title="Climax windows" icon={Flame} accentColor="var(--c-amber)">
+        <SectionBody><HelpRows rows={[
+          ['Yours:', 'when her Stamina is under 25, press Climax. 20 seconds: cum in it and you win. Edge first ("holding it") and the cum hits harder.'],
+          ['Hers:', 'when your Stamina gets low she opens hers at full speed. Survive it without cumming and she takes 15 damage.'],
+          ['Crown Clash:', 'a Hall of Fame card in your hand can cancel her window.'],
+          ['Last Stand:', 'a Hall of Fame card in your hand saves you at 1 Stamina once.'],
+        ]}/></SectionBody>
+      </Section>
+
+      <Section title="Winning and losing" icon={Trophy} accentColor="var(--c-green)">
+        <SectionBody><HelpRows rows={[
+          ['You win:', 'her best content plays as your reward finish, you get a card from her deck, credits, and a Conquered badge on her profile. Her next fight gets harder.'],
+          ['You came:', 'post-cum milking. Leave unlocks after 30 seconds.'],
+          ['Your Stamina hit 0:', 'Ruin. She drives you up, hit Cum when you cum and she stops dead. 2 rounds, 3 if she\'s cruel.'],
+          ['Deck out:', 'a tip-only tease, no finish allowed.'],
+          ['Give up:', 'a short milking, and any staked cards are lost.'],
+          ['Stakes:', 'optional in normal matches, automatic in Ranked. A lost card is gone from your collection for good.'],
+        ]}/></SectionBody>
+      </Section>
+
+      <Section title="Edge Run" icon={TrendingUp} accentColor="var(--c-accent)">
+        <SectionBody><HelpRows rows={[
+          ['Each turn:', 'pick 1 of 3 cards. Its content adds Heat and the device follows the Heat.'],
+          ['Edge:', 'banks Heat × the bank multiplier (×1 at 50, ×1.5 at 90, ×2 at 98). Edging mid-card counts the part already shown.'],
+          ['Overload:', 'Heat 100 wipes unbanked Heat and runs the device at full speed for 10 s. Three overloads fail the run.'],
+          ['Cum window:', 'a Hall of Fame card opens it from Heat 70. Cum in it and your score doubles. Cum anywhere else ends the run.'],
+          ['Give up:', 'ends the run and keeps what you banked.'],
+        ]}/></SectionBody>
+      </Section>
+
+      <Section title="Device and settings" icon={Cpu} accentColor="rgba(255,255,255,0.5)">
+        <SectionBody><HelpRows rows={[
+          ['Device:', 'Handy or SR1 from Device Control. Without one the game runs screen only.'],
+          ['Arena device setup:', 'Settings › Session. Slowest and fastest speed, stroke range, and which zones and rhythms the Arena may use. Difficulty caps the speed: Easy 60%, Normal 85%, Brutal 100%.'],
+          ['No stop key:', 'switch the device off to stop it.'],
+          ['Hide male artists:', 'Settings › Session › Arena options. Artists with Gender set to Male never show up in the Arena.'],
+        ]}/></SectionBody>
+      </Section>
+    </div>
+  )
+}
+
 function SettingsContent() {
   return (
     <div className="space-y-3">
@@ -1580,6 +1692,7 @@ const TABS = [
   { id: 'achieve',   label: 'Achievements', icon: Star       },
   { id: 'cards',     label: 'Cards',        icon: WalletCards },
   { id: 'room',      label: 'Collection Room', icon: Box      },
+  { id: 'arena',     label: 'Arena',        icon: Swords     },
   { id: 'settings',  label: 'Settings',     icon: Settings   },
   { id: 'devices',   label: 'Devices',      icon: Cpu        },
   { id: 'hotkeys',   label: 'Hotkeys',      icon: Keyboard   },
@@ -1602,6 +1715,7 @@ export default function Help() {
       case 'achieve':   return <AchievementsContent />
       case 'cards':     return <CardsContent />
       case 'room':      return <CollectionRoomContent />
+      case 'arena':     return <ArenaContent />
       case 'settings':  return <SettingsContent />
       case 'devices':   return <DevicesContent />
       case 'hotkeys':   return <HotkeysContent />

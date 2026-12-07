@@ -971,6 +971,7 @@ export default function CreatorList() {
   const period      = searchParams.get('period') || ''
   const unratedOnly = searchParams.get('unrated') === '1'
   const incompleteOnly = searchParams.get('incomplete') === '1'
+  const randomSeed  = parseFloat(searchParams.get('seed') || '0')
   const tagsParam   = searchParams.get('tags') || ''
   const tagFilter   = tagsParam ? tagsParam.split(',').filter(Boolean) : []
   const page        = parseInt(searchParams.get('page') || '1', 10) || 1
@@ -1025,16 +1026,21 @@ export default function CreatorList() {
     setParam('page', null)
   }, [setParam])
   // Name, Age and Origin start ascending (A–Z, youngest first); everything else highest first.
+  // Random gets a seed in the URL so the order survives refetches and coming back.
   const handleSortChange = useCallback((val) => {
-    setParams({ sort: val !== 'name' ? val : null, dir: val === 'name' ? null : (val === 'age' || val === 'origin') ? 'asc' : 'desc', page: null })
+    setParams({ sort: val !== 'name' ? val : null, dir: val === 'name' || val === 'random' ? null : (val === 'age' || val === 'origin') ? 'asc' : 'desc',
+                seed: val === 'random' ? String(Math.random()) : null, page: null })
   }, [setParams])
+  useEffect(() => {
+    if (sortBy === 'random' && !randomSeed) setParam('seed', String(Math.random()))
+  }, [sortBy, randomSeed, setParam])
 
   const filtersOn = search || typeFilter || franchise || favOnly || country || status || period || unratedOnly || incompleteOnly || tagsParam
   const hasActiveFilters = filtersOn || sortBy !== 'name'
   const resetFilters = useCallback(() => setSearchParams({}, { replace: true }), [setSearchParams])
 
   const skip = (page - 1) * perPage
-  const filterKey = `${search}|${typeFilter}|${sortBy}|${sortDir}|${franchise}|${favOnly}|${country}|${status}|${period}|${unratedOnly}|${incompleteOnly}|${tagsParam}`
+  const filterKey = `${search}|${typeFilter}|${sortBy}|${sortDir}|${franchise}|${favOnly}|${country}|${status}|${period}|${unratedOnly}|${incompleteOnly}|${tagsParam}|${randomSeed}`
 
   const { data: creatorPage, isLoading } = useQuery({
     queryKey: ['creators', filterKey, page, perPage],
@@ -1054,6 +1060,7 @@ export default function CreatorList() {
       tags: tagsParam || undefined,
       sort_by: sortBy,
       sort_dir: sortBy !== 'random' ? sortDir : undefined,
+      _seed: sortBy === 'random' ? randomSeed || undefined : undefined,
       skip,
       limit: perPage,
     }).then(r => ({

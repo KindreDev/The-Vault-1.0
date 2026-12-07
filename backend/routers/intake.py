@@ -88,40 +88,45 @@ def folder_contents(folder_id: int, page: int = 1, limit: int = 120,
     return intake_svc.get_folder_contents(db, folder_id, page=page, limit=limit)
 
 
+def _queue_sort(db: Session, model, ids: list, target: dict, run, noun: str):
+    """Claim the rows (they leave the Loading Bay view at once), then queue the
+    move. Failed rows come back to the Loading Bay when the job finishes."""
+    claimed = intake_svc.queue_rows(db, model, ids)
+    if not claimed:
+        raise HTTPException(409, "Those items are already queued or no longer waiting in the Loading Bay.")
+    job_id = uuid.uuid4().hex
+    task_queue.submit(
+        "intake_commit", intake_svc.target_label(target, len(claimed), noun),
+        start_fn=lambda: _launch_in_thread(run, SessionLocal(), claimed, target, job_id),
+        poll_fn=intake_svc.get_intake_state,
+        cancel_fn=intake_svc.cancel_intake,
+        on_remove=lambda: intake_svc.release_rows(model, claimed),
+    )
+    return {"message": "Queued", "queued": True, "job_id": job_id, "count": len(claimed)}
+
+
 @router.post("/commit")
-def commit(body: dict):
+def commit(body: dict, db: Session = Depends(get_db)):
     item_ids = body.get("item_ids") or []
     target = body.get("target") or {}
     if not item_ids:
         raise HTTPException(400, "item_ids required")
     if not target.get("mode"):
         raise HTTPException(400, "target.mode required")
-    job_id = uuid.uuid4().hex
-    task_queue.submit(
-        "intake_commit", f"Sort {len(item_ids)} file(s) into the vault",
-        start_fn=lambda: _launch_in_thread(intake_svc.commit_items, SessionLocal(), item_ids, target, job_id),
-        poll_fn=intake_svc.get_intake_state,
-        cancel_fn=intake_svc.cancel_intake,
-    )
-    return {"message": "Queued", "queued": True, "job_id": job_id}
+    return _queue_sort(db, IntakeItem, item_ids, target, intake_svc.commit_items, "file")
 
 
 @router.post("/commit-folders")
-def commit_folders(body: dict):
+def commit_folders(body: dict, db: Session = Depends(get_db)):
     folder_ids = body.get("folder_ids") or []
     target = body.get("target") or {}
     if not folder_ids:
         raise HTTPException(400, "folder_ids required")
     if not target.get("mode"):
         raise HTTPException(400, "target.mode required")
-    job_id = uuid.uuid4().hex
-    task_queue.submit(
-        "intake_commit", f"Import {len(folder_ids)} gallery folder(s)",
-        start_fn=lambda: _launch_in_thread(intake_svc.commit_folders, SessionLocal(), folder_ids, target, job_id),
-        poll_fn=intake_svc.get_intake_state,
-        cancel_fn=intake_svc.cancel_intake,
-    )
-    return {"message": "Queued", "queued": True, "job_id": job_id}
+    if target.get("mode") in ("existing_gallery", "new_folder"):
+        raise HTTPException(400, "Whole galleries must be sent to a creator root.")
+    return _queue_sort(db, IntakeFolder, folder_ids, target, intake_svc.commit_folders, "gallery folder")
 
 
 @router.get("/items/{item_id}/file")
@@ -211,7 +216,7 @@ def bulk_duplicates(body: dict, db: Session = Depends(get_db)):
 
 @router.get("/status")
 def status():
-    return intake_svc.get_intake_state()
+    return intake_svc.get_intake_status()
 
 
 # ── Config (new-creator base folder + archive extraction) ──────────────────────

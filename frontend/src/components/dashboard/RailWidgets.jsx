@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Cpu, Gift, HardDrive, Layers, LoaderCircle, MessageCircle, Moon, Newspaper, Plug, Timer, Unplug } from 'lucide-react'
-import { dashboardApi, feedApi, tcgV2Api } from '../../lib/api'
+import { Cpu, Gift, HardDrive, Layers, LoaderCircle, MessageCircle, Moon, Newspaper, Plug, Swords, Timer, Unplug } from 'lucide-react'
+import { arenaApi, dashboardApi, feedApi, tcgV2Api } from '../../lib/api'
 import { useDeviceStore } from '../../store/deviceStore'
 import { deviceService } from '../../services/device'
 import { useVaultStore } from '../../store/vault'
@@ -305,7 +305,39 @@ export function DiskUsageWidget() {
   )
 }
 
+// ── Arena ─────────────────────────────────────────────────────────────────────
+// Rules §1, §6.13: a link to the Arena and her best set, featured for a day after a win.
+export function ArenaWidget() {
+  const t = useT()
+  const navigate = useNavigate()
+  const summary = useQuery({ queryKey: ['arena-summary'], queryFn: () => arenaApi.summary().then(r => r.data), staleTime: 60000 })
+  const d = summary.data
+  const f = d?.featured
+  return (
+    <RailCard icon={Swords} iconColor="var(--c-pink)" title={t('Arena')}
+              action={<RailLink onClick={() => navigate('/arena')}>{d?.active ? t('resume →') : t('fight →')}</RailLink>}>
+      {d && <div className="flex flex-col gap-2">
+        <span className="text-[16px]" style={muted}>
+          {t('{w} wins · {l} losses · {c} conquered', { w: d.wins, l: d.losses, c: d.conquered })}
+        </span>
+        {f && (
+          <button type="button" onClick={() => navigate(`/galleries/${f.gallery_id}`)}
+                  className="flex items-center gap-3 text-left cursor-pointer rounded-lg p-1.5 transition-colors hover:bg-white/5"
+                  style={{ background: 'none', border: 'none', color: 'inherit' }}>
+            {f.cover && <img src={f.cover} alt="" className="w-12 h-12 rounded-md object-cover flex-shrink-0" />}
+            <span className="flex flex-col min-w-0">
+              <span className="text-[16px] font-semibold truncate">{f.name}</span>
+              <span className="text-[14px] truncate" style={muted}>{t('Won from {name} · featured today', { name: f.creator_name })}</span>
+            </span>
+          </button>
+        )}
+      </div>}
+    </RailCard>
+  )
+}
+
 export const RAIL_WIDGETS = {
+  arena: ArenaWidget,
   horoscope: HoroscopeWidget,
   device: DeviceStatusWidget,
   dm_pings: DmPingsWidget,

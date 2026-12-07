@@ -1,0 +1,835 @@
+{
+  "_about": "Arena effect library (rules §4.6). A card's art is cosmetic; its gameplay is one of these templates, rolled once per card and frozen in arena_card_effects. tiers: which rarities can roll it, its energy cost there, how strong (value/seconds/speed) and tax (share of the stat budget the effect eats, 0..1). tags: face traits that make the template likelier on a card. live=false: listed but not rolled until the engine supports it. kind: girl (performers), skill (Galleries) or any. target: enemy_girl / own_girl / null. Text: {value} {seconds} {speed} {turns} fill in; 'the opponent' and 'the opponent's card' work for both sides.",
+  "version": 2,
+  "templates": [
+    {
+      "id": "spotlight",
+      "name": "Steal the spotlight",
+      "kind": "any",
+      "trigger": "play",
+      "target": "enemy_girl",
+      "live": true,
+      "text": "On play: one of the opponent's cards on the board goes to the discard pile.",
+      "tags": [
+        "center frame",
+        "spotlight",
+        "stage",
+        "full body"
+      ],
+      "tiers": {
+        "UR": {
+          "cost": 5,
+          "tax": 0.5
+        },
+        "SPR": {
+          "cost": 4,
+          "tax": 0.4
+        }
+      }
+    },
+    {
+      "id": "freebie",
+      "name": "Freebie",
+      "kind": "any",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "text": "On play: get {value} energy back.",
+      "tags": [
+        "smile",
+        "wink",
+        "peace sign"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 2,
+          "value": 1,
+          "tax": 0.2
+        },
+        "UR": {
+          "cost": 2,
+          "value": 2,
+          "tax": 0.25
+        }
+      }
+    },
+    {
+      "id": "peek",
+      "name": "Peek",
+      "kind": "any",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "text": "On play: draw {value}.",
+      "tags": [
+        "looking at viewer",
+        "peeking",
+        "selfie",
+        "mirror selfie"
+      ],
+      "tiers": {
+        "C": {
+          "cost": 2,
+          "value": 1,
+          "tax": 0.25
+        },
+        "R": {
+          "cost": 2,
+          "value": 1,
+          "tax": 0.15
+        },
+        "SR": {
+          "cost": 3,
+          "value": 2,
+          "tax": 0.3
+        }
+      }
+    },
+    {
+      "id": "call_friend",
+      "name": "Call a friend",
+      "kind": "girl",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "text": "On play: take a card of the same creator from your deck into your hand.",
+      "tags": [
+        "yuri",
+        "multiple girls",
+        "2girls",
+        "hug"
+      ],
+      "tiers": {
+        "R": {
+          "cost": 2,
+          "tax": 0.25
+        },
+        "SR": {
+          "cost": 3,
+          "tax": 0.2
+        }
+      }
+    },
+    {
+      "id": "aftercare",
+      "name": "Aftercare",
+      "kind": "any",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "text": "On play: you get {value} Stamina back.",
+      "tags": [
+        "hug",
+        "lying on bed",
+        "pillow",
+        "sleeping",
+        "towel"
+      ],
+      "tiers": {
+        "C": {
+          "cost": 1,
+          "value": 4,
+          "tax": 0.2
+        },
+        "R": {
+          "cost": 2,
+          "value": 6,
+          "tax": 0.2
+        },
+        "SR": {
+          "cost": 3,
+          "value": 10,
+          "tax": 0.25
+        }
+      }
+    },
+    {
+      "id": "tied_up",
+      "name": "Tied up",
+      "kind": "any",
+      "trigger": "play",
+      "target": "enemy_girl",
+      "live": true,
+      "text": "On play: the opponent's card you pick can't attack for {turns} turn(s).",
+      "tags": [
+        "restrained",
+        "rope",
+        "shibari",
+        "bondage",
+        "bound wrists",
+        "cuffs",
+        "handcuffs",
+        "collar",
+        "leash"
+      ],
+      "tiers": {
+        "R": {
+          "cost": 2,
+          "turns": 1,
+          "tax": 0.25
+        },
+        "SR": {
+          "cost": 3,
+          "turns": 2,
+          "tax": 0.3
+        }
+      }
+    },
+    {
+      "id": "aroused",
+      "name": "Aroused",
+      "kind": "any",
+      "trigger": "play",
+      "target": "enemy_girl",
+      "live": true,
+      "text": "On play: the opponent's card you pick loses {value} Composure at the start of each of their turns, 3 times.",
+      "tags": [
+        "blush",
+        "heavy breathing",
+        "sweat",
+        "wet",
+        "trembling",
+        "aroused"
+      ],
+      "tiers": {
+        "C": {
+          "cost": 1,
+          "value": 2,
+          "tax": 0.2
+        },
+        "R": {
+          "cost": 2,
+          "value": 3,
+          "tax": 0.2
+        },
+        "SR": {
+          "cost": 3,
+          "value": 4,
+          "tax": 0.25
+        }
+      }
+    },
+    {
+      "id": "distracted",
+      "name": "Distracted",
+      "kind": "any",
+      "trigger": "play",
+      "target": "enemy_girl",
+      "live": true,
+      "text": "On play: the next attack of the opponent's card you pick hits a card on their own side.",
+      "tags": [
+        "looking away",
+        "phone",
+        "holding phone",
+        "looking to the side"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 3,
+          "tax": 0.3
+        },
+        "UR": {
+          "cost": 2,
+          "tax": 0.25
+        }
+      }
+    },
+    {
+      "id": "wardrobe",
+      "name": "Wardrobe change",
+      "kind": "any",
+      "trigger": "play",
+      "target": "enemy_girl",
+      "live": true,
+      "text": "On play: the opponent's card you pick goes back to their hand.",
+      "tags": [
+        "changing clothes",
+        "undressing",
+        "dressing",
+        "clothes pull",
+        "shirt lift"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 3,
+          "tax": 0.3
+        },
+        "UR": {
+          "cost": 2,
+          "tax": 0.3
+        }
+      }
+    },
+    {
+      "id": "splash",
+      "name": "Splash",
+      "kind": "any",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "text": "On play: every card on the opponent's board loses {value} Composure.",
+      "tags": [
+        "wet",
+        "water",
+        "pool",
+        "shower",
+        "bathing",
+        "squirting",
+        "splashing"
+      ],
+      "tiers": {
+        "R": {
+          "cost": 2,
+          "value": 1,
+          "tax": 0.15
+        },
+        "SR": {
+          "cost": 3,
+          "value": 2,
+          "tax": 0.2
+        },
+        "UR": {
+          "cost": 4,
+          "value": 3,
+          "tax": 0.25
+        }
+      }
+    },
+    {
+      "id": "money_shot",
+      "name": "Money shot",
+      "kind": "girl",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "text": "On play: {value} damage to the opponent.",
+      "tags": [
+        "cum",
+        "cum on body",
+        "facial",
+        "bukkake",
+        "cum on breasts"
+      ],
+      "tiers": {
+        "C": {
+          "cost": 2,
+          "value": 3,
+          "tax": 0.25
+        },
+        "R": {
+          "cost": 2,
+          "value": 4,
+          "tax": 0.2
+        },
+        "SR": {
+          "cost": 3,
+          "value": 6,
+          "tax": 0.2
+        },
+        "UR": {
+          "cost": 4,
+          "value": 9,
+          "tax": 0.2
+        }
+      }
+    },
+    {
+      "id": "tip_jar",
+      "name": "Tip jar",
+      "kind": "girl",
+      "trigger": "attack",
+      "target": null,
+      "live": true,
+      "text": "Each time she attacks: +1 energy on your next turn.",
+      "tags": [
+        "money",
+        "holding money",
+        "stripper",
+        "pole dance",
+        "dancing"
+      ],
+      "tiers": {
+        "UR": {
+          "cost": 3,
+          "tax": 0.3
+        },
+        "SPR": {
+          "cost": 3,
+          "tax": 0.2
+        }
+      }
+    },
+    {
+      "id": "overtime",
+      "name": "Overtime",
+      "kind": "any",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "text": "On play: +1 max energy for the rest of the match.",
+      "tags": [
+        "clock",
+        "night",
+        "bedroom",
+        "office"
+      ],
+      "tiers": {
+        "UR": {
+          "cost": 3,
+          "tax": 0.4
+        },
+        "SPR": {
+          "cost": 2,
+          "tax": 0.35
+        }
+      }
+    },
+    {
+      "id": "main_event",
+      "name": "Main event",
+      "kind": "girl",
+      "trigger": "play",
+      "target": "own_girl",
+      "live": true,
+      "text": "Huge stats. On play: one of your own cards on the board gets flustered and leaves.",
+      "tags": [
+        "stage",
+        "spotlight",
+        "pose",
+        "dynamic pose"
+      ],
+      "tiers": {
+        "SPR": {
+          "cost": 3,
+          "tax": -0.6
+        }
+      }
+    },
+    {
+      "id": "mimic",
+      "name": "Mimic",
+      "kind": "girl",
+      "trigger": "play",
+      "target": "enemy_girl",
+      "live": true,
+      "text": "On play: copies the effects of the opponent's card you pick.",
+      "tags": [
+        "cosplay",
+        "costume",
+        "twins",
+        "mirror"
+      ],
+      "tiers": {
+        "SPR": {
+          "cost": 3,
+          "tax": 0.3
+        }
+      }
+    },
+    {
+      "id": "ambush",
+      "name": "Ambush",
+      "kind": "skill",
+      "trigger": "quick",
+      "target": null,
+      "live": false,
+      "text": "Play during the opponent's turn, when they attack: that attack is halved (SR) or cancelled (UR).",
+      "tags": [
+        "hiding",
+        "behind door",
+        "surprised"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 2,
+          "value": 0.5,
+          "tax": 0
+        },
+        "UR": {
+          "cost": 3,
+          "value": 0,
+          "tax": 0
+        }
+      }
+    },
+    {
+      "id": "counter",
+      "name": "Counter",
+      "kind": "any",
+      "trigger": "quick",
+      "target": null,
+      "live": true,
+      "text": "Play it during the opponent's attack: blocks {value}% of the damage.",
+      "tags": [
+        "arms crossed",
+        "standing"
+      ],
+      "tiers": {
+        "C": {
+          "cost": 1,
+          "value": 50,
+          "tax": 0.15
+        },
+        "R": {
+          "cost": 2,
+          "value": 100,
+          "tax": 0.15
+        }
+      },
+      "text_girl": "Play her during the opponent's attack: she jumps onto the board and takes the hit."
+    },
+    {
+      "id": "location",
+      "name": "Location",
+      "kind": "skill",
+      "trigger": "play",
+      "target": null,
+      "live": false,
+      "text": "Stays in play until replaced: changes a rule for both sides (Onsen, Bedroom, Studio…).",
+      "tags": [
+        "onsen",
+        "bedroom",
+        "bathroom",
+        "beach",
+        "pool",
+        "classroom",
+        "office"
+      ],
+      "tiers": {
+        "R": {
+          "cost": 2,
+          "tax": 0
+        },
+        "SR": {
+          "cost": 2,
+          "tax": 0
+        }
+      }
+    },
+    {
+      "id": "slow_hands",
+      "name": "Slow hands",
+      "kind": "any",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "device": true,
+      "text": "On play: the opponent's next attack hits {value}% softer and the device slows to {speed}% at most.",
+      "tags": [
+        "lying down",
+        "relaxing",
+        "massage",
+        "soft",
+        "gentle"
+      ],
+      "tiers": {
+        "C": {
+          "cost": 1,
+          "value": 25,
+          "speed": 30,
+          "tax": 0.2
+        },
+        "R": {
+          "cost": 2,
+          "value": 30,
+          "speed": 25,
+          "tax": 0.2
+        },
+        "SR": {
+          "cost": 2,
+          "value": 40,
+          "speed": 20,
+          "tax": 0.2
+        }
+      }
+    },
+    {
+      "id": "pattern_lock",
+      "name": "Your pace",
+      "kind": "skill",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "device": true,
+      "text": "On play: you pick the device speed, zone and rhythm for the opponent's next {turns} attack(s); they hit 25% softer.",
+      "tags": [
+        "pov",
+        "riding",
+        "cowgirl",
+        "girl on top",
+        "straddling"
+      ],
+      "tiers": {
+        "R": {
+          "cost": 2,
+          "turns": 1,
+          "tax": 0
+        },
+        "SR": {
+          "cost": 2,
+          "turns": 1,
+          "tax": 0
+        },
+        "UR": {
+          "cost": 3,
+          "turns": 2,
+          "tax": 0
+        },
+        "SPR": {
+          "cost": 3,
+          "turns": 3,
+          "tax": 0
+        }
+      }
+    },
+    {
+      "id": "dare",
+      "name": "Dare",
+      "kind": "skill",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "device": true,
+      "text": "On play: the device runs at {speed}% for {seconds} s. Get through it without Edge or Cum: {value} damage to the opponent. Played by the opponent: Edge or cum during it and you take the damage.",
+      "tags": [
+        "handjob",
+        "blowjob",
+        "pov",
+        "looking at viewer",
+        "tongue out"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 3,
+          "speed": 75,
+          "seconds": 15,
+          "value": 18,
+          "tax": 0
+        },
+        "UR": {
+          "cost": 4,
+          "speed": 85,
+          "seconds": 18,
+          "value": 26,
+          "tax": 0
+        },
+        "SPR": {
+          "cost": 4,
+          "speed": 95,
+          "seconds": 20,
+          "value": 34,
+          "tax": 0
+        }
+      }
+    },
+    {
+      "id": "breather",
+      "name": "Breather",
+      "kind": "any",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "device": true,
+      "text": "On play: the device stops for {seconds} s and you get {value} Stamina back.",
+      "tags": [
+        "sleeping",
+        "lying on bed",
+        "resting",
+        "towel",
+        "after sex"
+      ],
+      "tiers": {
+        "C": {
+          "cost": 1,
+          "seconds": 6,
+          "value": 3,
+          "tax": 0.2
+        },
+        "R": {
+          "cost": 1,
+          "seconds": 8,
+          "value": 5,
+          "tax": 0.2
+        },
+        "SR": {
+          "cost": 2,
+          "seconds": 10,
+          "value": 8,
+          "tax": 0.2
+        }
+      }
+    },
+    {
+      "id": "full_send",
+      "name": "Full send",
+      "kind": "girl",
+      "trigger": "attack",
+      "target": null,
+      "live": true,
+      "device": true,
+      "text": "Her attacks hit ×1.5 and run the device full shaft at full speed.",
+      "tags": [
+        "sex",
+        "doggystyle",
+        "deep penetration",
+        "vaginal",
+        "anal"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 3,
+          "tax": 0.2
+        },
+        "UR": {
+          "cost": 4,
+          "tax": 0.15
+        }
+      }
+    },
+    {
+      "id": "overclock",
+      "name": "Overclock",
+      "kind": "skill",
+      "trigger": "play",
+      "target": null,
+      "live": true,
+      "device": true,
+      "text": "On play: the device runs at full speed for {seconds} s. Get through it without Edge or Cum: draw {value}.",
+      "tags": [
+        "vibrator",
+        "sex toy",
+        "hitachi",
+        "ahegao"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 1,
+          "seconds": 8,
+          "value": 2,
+          "tax": 0
+        },
+        "UR": {
+          "cost": 1,
+          "seconds": 10,
+          "value": 3,
+          "tax": 0
+        }
+      }
+    },
+    {
+      "id": "tip_tease",
+      "name": "Tip tease",
+      "kind": "any",
+      "trigger": "play",
+      "target": "enemy_girl",
+      "live": true,
+      "device": true,
+      "text": "On play: the opponent's card you pick hits {value}% softer for {turns} turns, and its attacks only work the tip.",
+      "tags": [
+        "teasing",
+        "finger to mouth",
+        "licking",
+        "tongue"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 2,
+          "value": 50,
+          "turns": 2,
+          "tax": 0.25
+        },
+        "UR": {
+          "cost": 2,
+          "value": 60,
+          "turns": 3,
+          "tax": 0.2
+        }
+      }
+    },
+    {
+      "id": "edge_reward",
+      "name": "Edge reward",
+      "kind": "girl",
+      "trigger": "passive",
+      "target": null,
+      "live": true,
+      "device": true,
+      "text": "Every time you block with Edge: she gets +{value} attack for the rest of the match.",
+      "tags": [
+        "femdom",
+        "dominant",
+        "looking down",
+        "smirk"
+      ],
+      "tiers": {
+        "SR": {
+          "cost": 3,
+          "value": 2,
+          "tax": 0.2
+        },
+        "UR": {
+          "cost": 3,
+          "value": 3,
+          "tax": 0.15
+        }
+      }
+    }
+  ],
+  "cost_weights": {
+    "C": {
+      "1": 0.45,
+      "2": 0.35,
+      "3": 0.15,
+      "4": 0.05
+    },
+    "R": {
+      "1": 0.25,
+      "2": 0.35,
+      "3": 0.25,
+      "4": 0.1,
+      "5": 0.05
+    },
+    "SR": {
+      "1": 0.1,
+      "2": 0.25,
+      "3": 0.35,
+      "4": 0.2,
+      "5": 0.1
+    },
+    "UR": {
+      "1": 0.05,
+      "2": 0.15,
+      "3": 0.3,
+      "4": 0.3,
+      "5": 0.2
+    },
+    "SPR": {
+      "1": 0.05,
+      "2": 0.1,
+      "3": 0.25,
+      "4": 0.3,
+      "5": 0.3
+    }
+  },
+  "effect_chance": {
+    "C": 0.5,
+    "R": 0.75,
+    "SR": 1.0,
+    "UR": 1.0,
+    "SPR": 1.0
+  },
+  "effect_count": {
+    "C": 1,
+    "R": 1,
+    "SR": 1,
+    "UR": 1,
+    "SPR": 2
+  },
+  "efficiency": {
+    "C": 1.0,
+    "R": 1.1,
+    "SR": 1.2,
+    "UR": 1.35,
+    "SPR": 1.5
+  }
+}

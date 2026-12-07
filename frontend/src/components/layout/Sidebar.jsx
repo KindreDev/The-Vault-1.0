@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  LayoutDashboard, Images, Users, Columns3, Tag, Settings, Flame, Box, Film, Video, Cpu, Layers, CheckCircle2, ChevronDown, BookOpen, Sparkles, Newspaper, Compass, Waves, LoaderCircle, X, Award, Wrench, ListTodo,
+  LayoutDashboard, Images, Users, Columns3, Tag, Settings, Flame, Box, Film, Video, Cpu, Layers, CheckCircle2, ChevronDown, BookOpen, Sparkles, Newspaper, Compass, Waves, LoaderCircle, X, Award, Wrench, ListTodo, Swords,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
@@ -40,6 +40,7 @@ const GOON_NAV = [
 const COLLECT_NAV = [
   { to: '/progress',      icon: Award,      label: 'Progress' },
   { to: '/collection',    icon: Layers,     label: 'Card Collection' },
+  { to: '/arena',         icon: Swords,     label: 'Arena' },
 ]
 
 const LIB_NAV = [

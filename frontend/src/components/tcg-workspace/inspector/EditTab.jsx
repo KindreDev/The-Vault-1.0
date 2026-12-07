@@ -66,7 +66,11 @@ function PresentationEditor({ detail }) {
   const surface = useRef(null)
   const initial = detail.presentation_override || {}
   const isScene = detail.card.card_type === 'image' || detail.card.card_type === 'scene'
+  // Mask tolerance editor for any card type. kind 'coverage' = hybrid scene
+  // mask rejected for subject coverage; kind 'quality' = single-model mask
+  // rejected for its confidence score.
   const sceneMaskEditor = detail.card.scene_mask_editor
+  const maskKind = sceneMaskEditor?.available ? (sceneMaskEditor.kind || 'coverage') : null
   const hasSignature = (detail.card.print_rarity || detail.card.rarity_class) === 'SPR'
   const [values, setValues] = useState({
     signature_x: initial.signature_x ?? 700, signature_y: initial.signature_y ?? 1180,
@@ -74,7 +78,8 @@ function PresentationEditor({ detail }) {
     mask: {
       background_strength: initial.mask?.background_strength ?? 1,
       subject_strength: initial.mask?.subject_strength ?? 1,
-      ...(isScene && sceneMaskEditor?.available ? { subject_coverage_tolerance: initial.mask?.subject_coverage_tolerance ?? sceneMaskEditor.default_tolerance ?? 0.72 } : {}),
+      ...(maskKind === 'coverage' ? { subject_coverage_tolerance: initial.mask?.subject_coverage_tolerance ?? sceneMaskEditor.default_tolerance ?? 0.72 } : {}),
+      ...(maskKind === 'quality' ? { min_mask_quality: initial.mask?.min_mask_quality ?? sceneMaskEditor.default_min_quality ?? 0.55 } : {}),
     },
   })
   const [dragging, setDragging] = useState(false)
@@ -95,12 +100,22 @@ function PresentationEditor({ detail }) {
         ?? sceneMaskEditor?.subject_coverage_tolerance
         ?? sceneMaskEditor?.default_tolerance
         ?? 0.72
+      const selectedMinQuality = values.mask.min_mask_quality
+        ?? sceneMaskEditor?.min_mask_quality
+        ?? sceneMaskEditor?.default_min_quality
+        ?? 0.55
       const passesSelectedTolerance = Boolean(
-        isScene && sceneMaskEditor?.override_allowed
-        && reasons.length === 1
-        && reasons[0] === 'subject-dominates-frame'
-        && Number.isFinite(metrics.coverage)
-        && metrics.coverage <= selectedTolerance
+        sceneMaskEditor?.override_allowed && reasons.length === 1 && (
+          (maskKind === 'coverage'
+            && reasons[0] === 'subject-dominates-frame'
+            && Number.isFinite(metrics.coverage)
+            && metrics.coverage <= selectedTolerance)
+          || (maskKind === 'quality'
+            && reasons[0] === 'quality-below-threshold'
+            && Number.isFinite(result.quality)
+            && result.quality > 0
+            && result.quality >= selectedMinQuality)
+        )
       )
       if (result.usable) {
         toast.success(t("Mask regenerated and passed the default checks"))
@@ -115,6 +130,7 @@ function PresentationEditor({ detail }) {
       const reasonLabels = {
         'subject-dominates-frame': t("Subject covers too much of the card"),
         'subject-too-small': t("Subject mask is too small"),
+        'quality-below-threshold': t("Mask quality score is too low"),
         'source-file-missing': t("Source file is missing"),
         'video-source': t("Video sources cannot use a still subject mask"),
         'animated-image-source': t("Animated images cannot use a still subject mask"),
@@ -137,13 +153,47 @@ function PresentationEditor({ detail }) {
   }
   const savedTolerance = sceneMaskEditor?.subject_coverage_tolerance ?? sceneMaskEditor?.default_tolerance ?? 0.72
   const liveTolerance = values.mask.subject_coverage_tolerance ?? savedTolerance
+  const savedMinQuality = sceneMaskEditor?.min_mask_quality ?? sceneMaskEditor?.default_min_quality ?? 0.55
+  const liveMinQuality = values.mask.min_mask_quality ?? savedMinQuality
   const tolerancePreviewAccepted = Boolean(
-    isScene && sceneMaskEditor?.override_allowed
-    && sceneMaskEditor.metrics?.reasons?.length === 1
-    && sceneMaskEditor.metrics.reasons[0] === 'subject-dominates-frame'
-    && sceneMaskEditor.metrics.coverage <= liveTolerance
+    sceneMaskEditor?.override_allowed && (
+      (maskKind === 'coverage'
+        && sceneMaskEditor.metrics?.reasons?.length === 1
+        && sceneMaskEditor.metrics.reasons[0] === 'subject-dominates-frame'
+        && sceneMaskEditor.metrics.coverage <= liveTolerance)
+      || (maskKind === 'quality' && sceneMaskEditor.quality >= liveMinQuality)
+    )
   )
-  const editorPreviewCard = sceneMaskEditor?.candidate_mask_url && detail.card.scene_visual?.recipe
+  // Non-scene faces read the packed mask from their own *_visual.mask_url, so
+  // the live preview swaps the candidate in (or out) on every visual present.
+  const genericPreviewCard = () => {
+    const previewMaskUrl = tolerancePreviewAccepted ? sceneMaskEditor.candidate_mask_url : null
+    const next = { ...detail.card, presentation_override: values, mask_url: previewMaskUrl }
+    for (const key of ['character_visual', 'cosplay_visual', 'collab_visual', 'creator_visual', 'gallery_visual', 'bond_visual', 'hof_visual']) {
+      if (next[key]) next[key] = { ...next[key], mask_url: previewMaskUrl }
+    }
+    return next
+  }
+  const editorPreviewCard = !sceneMaskEditor?.candidate_mask_url
+    ? { ...detail.card, presentation_override: values }
+    : !(isScene && detail.card.scene_visual?.recipe)
+      ? genericPreviewCard()
+      : maskKind === 'quality'
+        ? { ...detail.card, presentation_override: values,
+          mask_url: tolerancePreviewAccepted ? sceneMaskEditor.candidate_mask_url : null,
+          mask_visual_mode: tolerancePreviewAccepted ? 'layered' : 'flat',
+          scene_visual: {
+            ...detail.card.scene_visual,
+            mask_url: tolerancePreviewAccepted ? sceneMaskEditor.candidate_mask_url : null,
+            visual_mode: tolerancePreviewAccepted ? 'layered' : 'flat',
+            recipe: {
+              ...detail.card.scene_visual.recipe,
+              visualMode: tolerancePreviewAccepted ? 'layered' : 'flat',
+              maskMetrics: { ...detail.card.scene_visual.recipe.maskMetrics, accepted: tolerancePreviewAccepted,
+                reasons: tolerancePreviewAccepted ? [] : ['quality-below-threshold'] },
+            },
+          } }
+      : sceneMaskEditor?.candidate_mask_url && detail.card.scene_visual?.recipe
     ? {
       ...detail.card,
       mask_url: sceneMaskEditor.candidate_mask_url,
@@ -192,16 +242,26 @@ function PresentationEditor({ detail }) {
           <img src={detail.card.image_url} alt={t("Source artwork")} />
           <img className="tcgws-mask-candidate__overlay" src={sceneMaskEditor.subject_channel_url} alt={t("Detected subject area")} />
         </figure>
-        <p><LocalizedText text={"Detected subject coverage"} />: <strong>{coveragePercent}%</strong></p>
+        {maskKind === 'quality'
+          ? <p><LocalizedText text={"Mask quality score"} />: <strong>{Math.round(sceneMaskEditor.quality * 100)}%</strong></p>
+          : <p><LocalizedText text={"Detected subject coverage"} />: <strong>{coveragePercent}%</strong></p>}
         <p><LocalizedText text={"Highlighted regions may include background details or decorative elements. Tolerance changes acceptance only; it does not clean the mask."} /></p>
         <p className={tolerancePreviewAccepted ? 'tcgws-mask-candidate__status is-accepted' : 'tcgws-mask-candidate__status'}>
-          <LocalizedText text={tolerancePreviewAccepted ? "This candidate passes the selected tolerance in the live preview." : "Raise tolerance to preview this candidate as a layered card."} />
+          <LocalizedText text={tolerancePreviewAccepted ? "This candidate passes the selected tolerance in the live preview." : "Raise tolerance to preview this card with its mask VFX."} />
         </p>
-        <label><span><LocalizedText text={"Coverage tolerance"} /> <b>{Math.round(liveTolerance * 100)}%</b></span>
-          <input type="range" min={sceneMaskEditor.minimum_tolerance} max={sceneMaskEditor.maximum_tolerance} step="0.01" value={liveTolerance}
-            onChange={e => setValues({ ...values, mask: { ...values.mask, subject_coverage_tolerance: Number(e.target.value) } })} />
-        </label>
-        <p><LocalizedText text={"Tolerance only overrides subject-dominates-frame for this card. Other mask failures stay blocked."} /></p>
+        {maskKind === 'quality'
+          ? <label><span><LocalizedText text={"Mask tolerance"} /> <b>{Math.round((1 - liveMinQuality) * 100)}%</b></span>
+            {/* Slider runs left→right as more tolerant, i.e. a lower minimum quality. */}
+            <input type="range" min={Math.round((1 - sceneMaskEditor.maximum_min_quality) * 100) / 100} max={Math.round((1 - sceneMaskEditor.minimum_min_quality) * 100) / 100} step="0.01" value={Math.round((1 - liveMinQuality) * 100) / 100}
+              onChange={e => setValues({ ...values, mask: { ...values.mask, min_mask_quality: Math.round((1 - Number(e.target.value)) * 100) / 100 } })} />
+          </label>
+          : <label><span><LocalizedText text={"Coverage tolerance"} /> <b>{Math.round(liveTolerance * 100)}%</b></span>
+            <input type="range" min={sceneMaskEditor.minimum_tolerance} max={sceneMaskEditor.maximum_tolerance} step="0.01" value={liveTolerance}
+              onChange={e => setValues({ ...values, mask: { ...values.mask, subject_coverage_tolerance: Number(e.target.value) } })} />
+          </label>}
+        <p><LocalizedText text={maskKind === 'quality'
+          ? "Tolerance only overrides a low mask quality score for this card. Other mask failures stay blocked."
+          : "Tolerance only overrides subject-dominates-frame for this card. Other mask failures stay blocked."} /></p>
         <p><LocalizedText text={"Live preview only. Save Editor changes to apply this setting to the Collection card."} /></p>
       </div>}
       {detail.card.source_image_id && <button className="tcgws-secondary" onClick={() => regenerateMask.mutate()} disabled={regenerateMask.isPending}><LocalizedText text={"Regenerate subject mask"} /></button>}

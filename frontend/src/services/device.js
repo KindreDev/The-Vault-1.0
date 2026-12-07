@@ -1748,6 +1748,42 @@ export class DeviceService {
     return this.startFinisher(patternName)
   }
 
+  // ── Arena mode ──────────────────────────────────────────────────────────────
+  // The Arena page runs its own stroke loop (components/arena/arenaDevice.js).
+  // This section only hands it the device and the shared send path, so the
+  // stroke limiter and the Handy / T-Code / Intiface backends stay in one place.
+
+  takeArenaControl() {
+    if (store().status !== 'connected') return false
+    this.pauseIndependentFunscript({ home: false })
+    this._cancelAutoHome()
+    this._stopFunscriptPlayer()
+    this._funscriptOwner = null
+    this._stopPatternEngine()
+    this._stopRamp()
+    this._stopScheduler()
+    clearTimeout(this._cumTimer)
+    this._finisherActive = false
+    this._finisherPrev   = null
+    // The Arena decides every pause itself. Edge Mode re-arms on release.
+    this._stopEdgeMode()
+    useDeviceStore.setState({ mode: 'arena', finisherActive: false, schedulerRunningOnce: false })
+    return true
+  }
+
+  arenaStroke(posPercent, durationMs) {
+    if (store().mode !== 'arena') return
+    this._sendLinear(posPercent, durationMs)
+  }
+
+  releaseArenaControl() {
+    if (store().mode !== 'arena') return
+    this._stopScalarActuators()
+    if (this._nativeSerial) void this._nativeSerial.stop().catch(() => {})
+    useDeviceStore.setState({ mode: 'off' })
+    this.startEdgeMode()
+  }
+
   // ── Cum pattern shortcut ────────────────────────────────────────────────────
 
   triggerCumPattern(durationSec = 30) {

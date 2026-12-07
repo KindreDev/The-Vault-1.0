@@ -15,7 +15,15 @@ export const DISCOVER_TABS = [
   { key: 'creators',  label: 'Creators',    color: 'var(--c-amber)' },
 ]
 
-const BROWSE = { gems: '/galleries', galleries: '/galleries', photos: '/images', videos: '/videos', creators: '/creators' }
+// Each tab opens its full list in the matching order: gems → least viewed
+// galleries first (never opened on top), the random tabs → that list shuffled.
+const BROWSE = {
+  gems:      '/galleries?sort=view_count&dir=asc',
+  galleries: '/galleries?sort=random',
+  photos:    '/images?sort=random',
+  videos:    '/videos?sort=random',
+  creators:  '/creators?sort=random',
+}
 
 // Random lists load in steps of 12 so a window resize rarely refetches.
 const fetchCount = (cols, rows) => Math.max(24, Math.ceil((cols * rows) / 12) * 12)
@@ -55,7 +63,7 @@ export default function DiscoverSection({ cols, rows = 1, tab: savedTab, editing
   })
 
   const subFor = (item) => {
-    if (tab === 'gems') return t('{pct}% your taste · {files} files', { pct: item.match_pct ?? 0, files: item.files })
+    if (tab === 'gems') return t('{count} files', { count: item.files })
     if (tab === 'galleries') return `${t('{count} photos', { count: item.image_count })}${item.creator_name ? ' · ' + item.creator_name : ''}`
     if (tab === 'creators') return t(item.creator_type || 'custom')
     return item.gallery_name
@@ -89,7 +97,8 @@ export default function DiscoverSection({ cols, rows = 1, tab: savedTab, editing
                 emptyText={tab === 'foryou'
                   ? t('Picks appear once your taste profile has a few cums, edges or ratings to learn from.')
                   : tab === 'gems' ? t('No unopened galleries match your taste yet.') : t('Nothing here yet.')}
-                renderItem={item => <FeedCard key={`${item.kind}-${item.id}`} item={item} sub={subFor(item)} onContextMenu={onContextMenu} />} />
+                renderItem={item => <FeedCard key={`${item.kind}-${item.id}`} item={item} sub={subFor(item)} onContextMenu={onContextMenu}
+                                              badge={tab === 'gems' ? t('{pct}% your taste', { pct: item.match_pct ?? 0 }) : undefined} />} />
     </div>
   )
 }

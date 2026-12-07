@@ -163,7 +163,7 @@ def compute_rarity(db: Session) -> int:
     ).all()
     for card in cards:
         ct = card.card_type.value if hasattr(card.card_type, "value") else card.card_type
-        base = rarity_score(card)                       # tier × foil × level
+        base = rarity_score(card)                       # tier × foil
 
         cid = _card_creator_id(db, card, gal_creator)
         lv = love.get(cid, 0.0) if cid else 0.0

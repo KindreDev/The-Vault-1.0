@@ -86,7 +86,7 @@ export function UnfinishedGalleriesWidget(props) {
 
 export function NeverTouchedWidget(props) {
   const t = useT()
-  return <Feed {...props} path="never-touched" icon={Compass} iconColor="var(--c-green)" shuffle browse="/galleries"
+  return <Feed {...props} path="never-touched" icon={Compass} iconColor="var(--c-green)" shuffle browse="/galleries?sort=view_count&dir=asc"
                title={t('Never touched')}
                sub={item => `${t('{count} photos', { count: item.image_count })}${item.creator_name ? ' · ' + item.creator_name : ''}`}
                emptyText={t('You have opened every gallery.')} />
@@ -109,7 +109,7 @@ export function TagOfTheDayWidget(props) {
 export function NewFromFavoritesWidget(props) {
   const t = useT()
   const locale = useVaultStore(s => s.locale)
-  return <Feed {...props} path="new-from-favorites" icon={Sparkles} iconColor="var(--c-amber)" browse="/creators"
+  return <Feed {...props} path="new-from-favorites" icon={Sparkles} iconColor="var(--c-amber)" browse="/creators?fav=1"
                title={t('New from favorites')}
                sub={item => `${item.creator_name || ''}${item.created_at ? ' · ' + shortDate(item.created_at, locale) : ''}`}
                emptyText={t('Favorite some creators and their new galleries show up here.')} />
@@ -118,7 +118,7 @@ export function NewFromFavoritesWidget(props) {
 export function NeglectedCreatorsWidget(props) {
   const t = useT()
   const locale = useVaultStore(s => s.locale)
-  return <Feed {...props} path="neglected-creators" icon={UserX} iconColor="var(--c-accent)" browse="/creators"
+  return <Feed {...props} path="neglected-creators" icon={UserX} iconColor="var(--c-accent)" browse="/creators?sort=last_viewed&dir=asc"
                title={t('Neglected creators')}
                sub={item => item.last_viewed_at
                  ? t('{files} files · last {date}', { files: item.files.toLocaleString(), date: shortDate(item.last_viewed_at, locale) })
@@ -136,7 +136,7 @@ export function RecentlyRatedWidget(props) {
 
 export function UnplayedScriptedWidget(props) {
   const t = useT()
-  return <Feed {...props} path="unplayed-scripted-videos" icon={Clapperboard} iconColor="var(--c-pink)" shuffle browse="/funscripts"
+  return <Feed {...props} path="unplayed-scripted-videos" icon={Clapperboard} iconColor="var(--c-pink)" shuffle browse="/videos?scripted=1&sort=view_count&dir=asc"
                title={t('Unplayed scripted videos')}
                emptyText={t('You have played every scripted video.')} />
 }
@@ -147,7 +147,7 @@ export function TopFunscriptsWidget(props) {
   const toggle = <Segmented label={t('Top funscripts')} value={tab} onChange={setTab}
                             options={[{ value: 'videos', label: t('Videos') }, { value: 'scripts', label: t('Scripts') }]} />
   return tab === 'videos'
-    ? <Feed key="videos" {...props} path="top-scripted-videos" icon={Flame} iconColor="var(--c-pink)" browse="/funscripts"
+    ? <Feed key="videos" {...props} path="top-scripted-videos" icon={Flame} iconColor="var(--c-pink)" browse="/videos?scripted=1&sort=cum_count"
             title={t('Top funscripts')} extraHeader={() => toggle}
             sub={item => [item.cum_count && (item.cum_count === 1 ? t('1 cum') : t('{count} cums', { count: item.cum_count })),
                           item.edge_count && (item.edge_count === 1 ? t('1 edge') : t('{count} edges', { count: item.edge_count }))]

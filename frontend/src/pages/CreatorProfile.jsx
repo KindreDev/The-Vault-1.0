@@ -30,6 +30,7 @@ import { creatorTypeColors, RARITY_COLORS } from '../lib/entityColors'
 import ModalLayer from '../components/ModalLayer'
 import MediaListView, { SORTS as MEDIA_SORTS, VIDEO_SORTS } from '../components/listViews/MediaListView'
 import ViewModeDropdown from '../components/listViews/ViewModeDropdown'
+import CreatorArenaPanel from '../components/arena/CreatorArenaPanel'
 import { MEDIA_VIEW_MODES, TIMELINE_START_SORTS, useListViewMode } from '../components/listViews/viewModes'
 const COUNTRY_OPTIONS = [
   { value: '', label: 'Select Country' },
@@ -1866,6 +1867,8 @@ export default function CreatorProfile() {
           onItemClick={(img) => img.gallery_id && navigate(`/galleries/${img.gallery_id}?openImage=${img.id}`)}
           onItemContextMenu={openMediaCtx}
         />
+
+        <CreatorArenaPanel creatorId={Number(id)} />
 
         {/* ── Instagram-style content tabs ─────────────────────────────── */}
         <motion.div

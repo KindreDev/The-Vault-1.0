@@ -61,6 +61,10 @@ if os.path.isfile(TCG_ROOM_MANIFEST):
     _datas.append((TCG_ROOM_MANIFEST, 'data/tcg_room'))
 if os.path.isfile(TCG_TRADER_MANIFEST):
     _datas.append((TCG_TRADER_MANIFEST, 'data/tcg_room'))
+# Arena preset dialogue lines (services/arena/dialogue.py reads data/arena/dialogue/<locale>/).
+ARENA_DIALOGUE_DIR = os.path.join(BACKEND_DIR, 'data', 'arena', 'dialogue')
+if os.path.isdir(ARENA_DIALOGUE_DIR):
+    _datas.append((ARENA_DIALOGUE_DIR, 'data/arena/dialogue'))
 
 # Mobile PWA (served at /m for phones on the LAN). Built via build:pwa; skipped
 # gracefully if it hasn't been built yet.
@@ -94,6 +98,7 @@ a = Analysis(
     datas=_datas,
     hiddenimports=[
         # ── T-Code output worker (vault.exe --serial-worker) ─────────────────
+        'pillow_heif',
         'services.serial_worker',
         'services.serial_process',
         'multiprocessing.connection',

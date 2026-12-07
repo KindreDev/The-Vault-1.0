@@ -23,6 +23,7 @@ import services.gamification as gami
 from services import activity
 from services import crowns
 from services import ranking
+from services import hof_report
 from services import anilist
 from services import game_characters
 from services.creator_avatars import assign_if_missing
@@ -221,6 +222,7 @@ def list_creators(
     sort_dir: Optional[str] = None,  # asc | desc
     skip: int = 0,
     limit: int = 200,
+    _seed: float = 0,  # stable shuffle seed for sort_by=random
 ):
     _RARITY_RANK = case(
         (Creator.card_rarity == 'legendary', 0),
@@ -387,7 +389,13 @@ def list_creators(
             Creator.name
         )
     elif sort_by == "random":
-        q = q.order_by(func.random())
+        # Seeded so a refetch (rating, favouriting, coming back) keeps the order.
+        if _seed:
+            _s = (int(abs(float(_seed)) * 1_000_000) % 99991) + 1
+            _b = (Creator.id * _s + 54321) % 100003
+            q = q.order_by((_b * _b) % 100003, Creator.id)
+        else:
+            q = q.order_by(func.random())
     else:  # name
         col = Creator.name
         asc_dir = use_asc if use_asc is not None else True
@@ -1506,6 +1514,19 @@ def creator_collage(creator_id: int, db: Session = Depends(get_db), limit: int =
          "portrait": bool(r.height and r.width and r.height >= r.width)}
         for r in rows
     ]
+
+
+@router.get("/{creator_id}/hof-report")
+def creator_hof_report(creator_id: int, period: str = "all", ago: int = 0,
+                       db: Session = Depends(get_db)):
+    """Why she sits where she does on one Hall of Fame board: the parts of her
+    score, the gap to her closest rival, and the files and galleries the points
+    came from inside that period."""
+    if not db.query(Creator.id).filter(Creator.id == creator_id).first():
+        raise HTTPException(404, "Creator not found")
+    if period not in activity.PERIODS:
+        raise HTTPException(400, f"period must be one of {', '.join(activity.PERIODS)}")
+    return hof_report.creator_report(db, creator_id, period, max(0, ago))
 
 
 @router.get("/{creator_id}/stats")

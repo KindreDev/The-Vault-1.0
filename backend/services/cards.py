@@ -24,10 +24,9 @@ from config import (
     FOIL_CHANCE, FOIL_CHANCE_PREMIUM, FOIL_SHARD_MULT,
     GALLERY_EPIC_RATING, PREMIUM_RARITY_FLOOR,
     VARIANT_CAP, ECONOMY, CATALYST_SHARD_COST,
-    DISMANTLE_XP, LEVEL_CXP_STEP, MAX_CARD_LEVEL, CXP_FEED_YIELD,
-    RARITY_SCORE_BASE, RARITY_SCORE_FOIL_MULT, RARITY_SCORE_LEVEL_BONUS,
+    DISMANTLE_XP,
+    RARITY_SCORE_BASE, RARITY_SCORE_FOIL_MULT,
     FORGE_VARIANT_SHARD_COST, FORGE_VARIANT_CATALYST_COST,
-    FEED_CARD_TYPE_MULTIPLIERS, OVERFLOW_CXP_TO_CREDITS_RATE,
     CREDIT_ACTION_DAILY_CAPS,
 )
 from services.creator_cards import CREATOR_CARD_TYPES, creator_card_eligible_type
@@ -197,34 +196,12 @@ def norm_rarity(rarity) -> str:
     return LEGACY_RARITY_MAP.get(r, r)
 
 
-def card_level(card: Card) -> int:
-    """A card's level (1-10), grown via CXP within its fixed rarity."""
-    step = LEVEL_CXP_STEP.get(norm_rarity(card.rarity), 100)
-    return min(MAX_CARD_LEVEL, 1 + (card.cxp or 0) // step)
-
-
-def max_cxp(card: Card) -> int:
-    """CXP at which the card hits level 10 — feeding beyond this overflows."""
-    step = LEVEL_CXP_STEP.get(norm_rarity(card.rarity), 100)
-    return step * (MAX_CARD_LEVEL - 1)
-
-
 def rarity_score(card: Card) -> int:
-    """Composite score ranking how special a card is: tier × foil × level."""
+    """Composite score ranking how special a card is: tier × foil."""
     base = RARITY_SCORE_BASE.get(norm_rarity(card.rarity), 10)
     score = base * (RARITY_SCORE_FOIL_MULT if card.foil else 1.0)
-    score *= 1 + RARITY_SCORE_LEVEL_BONUS * (card_level(card) - 1)
     return int(round(score))
 
-def _cxp_level_multiplier(db: Session) -> float:
-    """Level 50+ grants +1% CXP per level, capped at +50% at level 100."""
-    from models import UserProfile
-    profile = db.query(UserProfile).first()
-    level = profile.level if profile else 1
-    if level <= 50:
-        return 1.0
-    bonus = min(level - 50, 50)
-    return 1.0 + bonus * 0.01
 
 
 def _get_or_create_materials(db: Session) -> CraftingMaterials:
@@ -1156,128 +1133,6 @@ def craft_prestige(db: Session, inventory_id: int) -> dict:
             "quantity": inv.quantity}
 
 
-# ── CXP: feed duplicate for XP boost ─────────────────────────────────────────
-
-def feed_duplicate(db: Session, inventory_id: int) -> dict:
-    """Consume one duplicate copy, awarding CXP to the base card."""
-    inv = db.query(CardInventory).filter(CardInventory.id == inventory_id).first()
-    if not inv:
-        raise ValueError("Inventory entry not found")
-    if inv.quantity < 2:
-        raise ValueError("No duplicate to feed — quantity must be > 1")
-
-    card = inv.card
-    cxp_base = CXP_FEED_YIELD.get(norm_rarity(card.rarity), 30)
-    cxp_gain = max(1, int(cxp_base * _cxp_level_multiplier(db)))
-
-    from services.physical_cards import remove_card_copy
-    remove_card_copy(db, card.id, preserve_last=True)
-    card.cxp = (card.cxp or 0) + cxp_gain
-
-    db.commit()
-    return {"cxp_gained": cxp_gain, "new_cxp": card.cxp, "quantity": inv.quantity}
-
-
-# ── CXP: feed any cards (universal) ──────────────────────────────────────────
-
-def feed_cards(db: Session, target_inventory_id: int, source_inventory_ids: list) -> dict:
-    """Feed any cards into a target card for CXP. Any rarity, any type.
-    Higher rarities yield more CXP; Bond cards get 1.5×, variant cards get 2×.
-    CXP that overflows the evolution threshold converts to Vault Credits.
-    """
-    target_inv = db.query(CardInventory).filter(CardInventory.id == target_inventory_id).first()
-    if not target_inv:
-        raise ValueError("Target card not found")
-
-    if not source_inventory_ids:
-        raise ValueError("No source cards provided")
-
-    target_card  = target_inv.card
-    # CXP cap = level 10; feeding beyond it overflows into credits
-    threshold    = max_cxp(target_card)
-    level_mult   = _cxp_level_multiplier(db)
-
-    total_cxp_gained      = 0
-    total_overflow_credits = 0
-    cards_consumed        = 0
-
-    for src_id in source_inventory_ids:
-        if src_id == target_inventory_id:
-            continue
-
-        src_inv = db.query(CardInventory).filter(CardInventory.id == src_id).first()
-        if not src_inv:
-            continue
-
-        src_card    = src_inv.card
-        src_rarity  = norm_rarity(src_card.rarity)
-        src_type    = src_card.card_type.value if hasattr(src_card.card_type, "value") else src_card.card_type
-
-        cxp_base    = CXP_FEED_YIELD.get(src_rarity, 30)
-        type_mult   = FEED_CARD_TYPE_MULTIPLIERS.get(src_type, 1.0)
-        cxp_for_card = max(1, int(cxp_base * type_mult * level_mult))
-
-        # Split into what fits under the threshold vs. overflow
-        current_cxp = target_card.cxp or 0
-        if threshold is not None:
-            remaining = max(0, threshold - current_cxp)
-            if remaining <= 0:
-                apply   = 0
-                overflow = cxp_for_card
-            elif cxp_for_card > remaining:
-                apply    = remaining
-                overflow = cxp_for_card - remaining
-            else:
-                apply    = cxp_for_card
-                overflow = 0
-        else:
-            # Celestial — no evolution possible; everything overflows
-            apply    = 0
-            overflow = cxp_for_card
-
-        credits_from_overflow = (
-            max(1, overflow // OVERFLOW_CXP_TO_CREDITS_RATE) if overflow > 0 else 0
-        )
-
-        target_card.cxp = current_cxp + apply
-        total_cxp_gained       += apply
-        total_overflow_credits += credits_from_overflow
-
-        # Consume the source card (one copy)
-        from services.physical_cards import remove_card_copy
-        remove_card_copy(db, src_card.id)
-
-        cards_consumed += 1
-
-    if total_overflow_credits > 0:
-        profile = _get_or_create_profile(db)
-        profile.vault_credits = (profile.vault_credits or 0) + total_overflow_credits
-        event = CreditEvent(source="feed_overflow", amount=total_overflow_credits)
-        db.add(event)
-
-    db.commit()
-
-    new_cxp = target_card.cxp or 0
-    return {
-        "cxp_gained":       total_cxp_gained,
-        "new_cxp":          new_cxp,
-        "overflow_credits": total_overflow_credits,
-        "cards_consumed":   cards_consumed,
-        "evolution_ready":  threshold is not None and new_cxp >= threshold,
-    }
-
-
-# ── CXP evolve: retired by the rarity rework ─────────────────────────────────
-
-def evolve_via_cxp(db: Session, inventory_id: int) -> dict:
-    """Retired: rarity is fixed at birth. CXP now grows the card's LEVEL (1-10)
-    automatically — no evolution step needed."""
-    raise ValueError(
-        "Cards no longer evolve between rarities — CXP levels the card up "
-        "automatically (level 1-10 within its tier)."
-    )
-
-
 # ── Dismantle duplicates: keep 1 of everything ───────────────────────────────
 
 def dismantle_duplicates(db: Session) -> dict:
@@ -1319,146 +1174,6 @@ def dismantle_duplicates(db: Session) -> dict:
 
     db.commit()
     return {"dismantled": total_count, "shards_earned": total_shards, "hearts_earned": total_hearts, "xp_earned": xp.amount}
-
-
-# ── Fuse: get fuseable cards for a target inventory entry ─────────────────────
-
-def get_fuseable(db: Session, inventory_id: int) -> list:
-    """Return inventory items that can be fused into the target card.
-    Includes extra copies of the same card AND same-source cards at lower rarity."""
-    target_inv = db.query(CardInventory).filter(CardInventory.id == inventory_id).first()
-    if not target_inv:
-        return []
-
-    target_card = target_inv.card
-    target_rarity_str = norm_rarity(target_card.rarity)
-    target_rarity_idx = RARITY_ORDER.index(target_rarity_str)
-
-    results = []
-
-    # Extra copies of the exact same card
-    if target_inv.quantity > 1:
-        extras = target_inv.quantity - 1
-        cxp_per = CXP_FEED_YIELD.get(target_rarity_str, 30)
-        results.append({
-            "inventory_id":  target_inv.id,
-            "is_self_dupe":  True,
-            "quantity":      extras,
-            "rarity":        target_rarity_str,
-            "cxp_per":       cxp_per,
-            "total_cxp":     cxp_per * extras,
-            "card":          _card_to_dict(db, target_card),
-        })
-
-    # Same source, strictly lower rarity
-    # Collab cards are image-specific — each one is its own card. The only valid dupe
-    # is quantity > 1 on the exact same inventory entry (handled above).
-    target_card_type = target_card.card_type.value if hasattr(target_card.card_type, "value") else target_card.card_type
-    same_source = []
-    if target_card_type == "collab":
-        pass
-    elif target_card.source_creator_id:
-        same_source = (
-            db.query(CardInventory)
-            .join(Card, CardInventory.card_id == Card.id)
-            .filter(
-                Card.source_creator_id == target_card.source_creator_id,
-                CardInventory.id != inventory_id,
-            )
-            .all()
-        )
-    elif target_card.source_gallery_id:
-        same_source = (
-            db.query(CardInventory)
-            .join(Card, CardInventory.card_id == Card.id)
-            .filter(
-                Card.source_gallery_id == target_card.source_gallery_id,
-                CardInventory.id != inventory_id,
-            )
-            .all()
-        )
-
-    for inv in same_source:
-        card = inv.card
-        rarity_str = norm_rarity(card.rarity)
-        if RARITY_ORDER.index(rarity_str) <= target_rarity_idx:
-            cxp_per = CXP_FEED_YIELD.get(rarity_str, 30)
-            results.append({
-                "inventory_id":  inv.id,
-                "is_self_dupe":  False,
-                "quantity":      inv.quantity,
-                "rarity":        rarity_str,
-                "cxp_per":       cxp_per,
-                "total_cxp":     cxp_per * inv.quantity,
-                "card":          _card_to_dict(db, card),
-            })
-
-    return results
-
-
-def fuse_all(db: Session, inventory_id: int) -> dict:
-    """Fuse all eligible lower-rarity and dupe cards into this card for CXP."""
-    target_inv = db.query(CardInventory).filter(CardInventory.id == inventory_id).first()
-    if not target_inv:
-        raise ValueError("Target card not found")
-
-    target_card = target_inv.card
-    target_rarity_str = norm_rarity(target_card.rarity)
-    target_rarity_idx = RARITY_ORDER.index(target_rarity_str)
-
-    total_cxp = 0
-    total_fused = 0
-
-    # Absorb extra copies of same card
-    if target_inv.quantity > 1:
-        extras = target_inv.quantity - 1
-        cxp_per = CXP_FEED_YIELD.get(target_rarity_str, 30)
-        total_cxp += cxp_per * extras
-        total_fused += extras
-        from services.physical_cards import remove_card_copy
-        remove_card_copy(db, target_card.id, count=extras, preserve_last=True)
-
-    # Absorb same-source lower-rarity inventory entries
-    same_source = []
-    if target_card.source_creator_id:
-        same_source = (
-            db.query(CardInventory)
-            .join(Card, CardInventory.card_id == Card.id)
-            .filter(
-                Card.source_creator_id == target_card.source_creator_id,
-                CardInventory.id != inventory_id,
-            )
-            .all()
-        )
-    elif target_card.source_gallery_id:
-        same_source = (
-            db.query(CardInventory)
-            .join(Card, CardInventory.card_id == Card.id)
-            .filter(
-                Card.source_gallery_id == target_card.source_gallery_id,
-                CardInventory.id != inventory_id,
-            )
-            .all()
-        )
-
-    for inv in same_source:
-        card = inv.card
-        rarity_str = norm_rarity(card.rarity)
-        if RARITY_ORDER.index(rarity_str) <= target_rarity_idx:
-            cxp_per = CXP_FEED_YIELD.get(rarity_str, 30)
-            total_cxp += cxp_per * inv.quantity
-            total_fused += inv.quantity
-            from services.physical_cards import remove_card_copy
-            remove_card_copy(db, card.id, count=inv.quantity)
-
-    if total_fused == 0:
-        return {"fused_count": 0, "cxp_gained": 0, "new_cxp": target_card.cxp or 0}
-
-    mult = _cxp_level_multiplier(db)
-    total_cxp = max(1, int(total_cxp * mult))
-    target_card.cxp = (target_card.cxp or 0) + total_cxp
-    db.commit()
-    return {"fused_count": total_fused, "cxp_gained": total_cxp, "new_cxp": target_card.cxp}
 
 
 # ── Batch dismantle ───────────────────────────────────────────────────────────
@@ -2087,13 +1802,17 @@ def _card_to_dict(db: Session, card: Card, *, include_scene_mask_editor: bool = 
             # Populate creator_name from the gallery's assigned creators
             # (gallery cards don't have source_creator_id set)
             if creator_name is None:
-                if g.creators:
-                    creator_name = g.creators[0].name
-                elif g.creator_id:
+                gallery_creator = g.creators[0] if g.creators else None
+                if gallery_creator is None and g.creator_id:
                     from models import Creator as _Cr
-                    _c = db.query(_Cr).filter(_Cr.id == g.creator_id).first()
-                    if _c:
-                        creator_name = _c.name
+                    gallery_creator = db.query(_Cr).filter(_Cr.id == g.creator_id).first()
+                if gallery_creator:
+                    creator_name = gallery_creator.name
+                    # The type comes with the name: a Scene face needs both.
+                    creator_type = creator_type or (
+                        gallery_creator.creator_type.value
+                        if hasattr(gallery_creator.creator_type, "value") else gallery_creator.creator_type
+                    )
     # Fallback: look up period AND creator_name through the source image's gallery
     if (period_month is None or creator_name is None or gallery_name is None) and card.source_image_id:
         img_gal = (
@@ -2186,30 +1905,67 @@ def _card_to_dict(db: Session, card: Card, *, include_scene_mask_editor: bool = 
                 if src_img.preview_path and os.path.exists(src_img.preview_path):
                     image_url = f"/thumbs/{os.path.basename(src_img.preview_path)}"
 
-    # A Scene card may explicitly accept one stored candidate whose only hard
-    # rejection is subject coverage. The setting lives on this card's
-    # presentation override; it never changes the shared Image mask status.
+    # Any card may explicitly accept its stored mask candidate when the only
+    # hard rejection is one the Editor tolerance can relax: subject coverage
+    # (hybrid scene masks) or the quality score (single-model masks). The
+    # setting lives on this card's presentation override; it never changes the
+    # shared Image mask status.
     scene_mask_editor = None
-    if (ct == "image" and src_img and mask_failure_reason == "subject-dominates-frame"
-            and not src_img.is_video and src_img.mask_path and os.path.isfile(src_img.mask_path)
+    tolerable_failure = mask_failure_reason in ("subject-dominates-frame", "quality-below-threshold")
+    if (tolerable_failure and src_img and not temporal_source
+            and src_img.mask_path and os.path.isfile(src_img.mask_path)
             and src_img.width and src_img.height):
         from models import CardPresentationOverride
+        from services.masking import MIN_QUALITY, MIN_QUALITY_OVERRIDE, mask_quality_tolerance
         from services.scene_cards import (
             MAX_SCENE_COVERAGE_OVERRIDE, MAX_COVERAGE,
             apply_scene_coverage_tolerance, inspect_packed_scene_mask,
             scene_coverage_tolerance,
         )
 
-        if mask_pipeline_version == "scene-mask-hybrid-v2":
-            presentation = db.query(CardPresentationOverride).filter(
-                CardPresentationOverride.card_id == card.id,
-            ).first()
-            try:
-                mask_override = json.loads(presentation.mask_override_json or "{}") if presentation else {}
-            except (TypeError, ValueError):
-                mask_override = {}
-            saved_mask_tolerance = (mask_override.get("subject_coverage_tolerance")
-                                    if isinstance(mask_override, dict) else None)
+        presentation = db.query(CardPresentationOverride).filter(
+            CardPresentationOverride.card_id == card.id,
+        ).first()
+        try:
+            mask_override = json.loads(presentation.mask_override_json or "{}") if presentation else {}
+        except (TypeError, ValueError):
+            mask_override = {}
+        if not isinstance(mask_override, dict):
+            mask_override = {}
+        candidate_mask_url = (
+            f"/masks/{os.path.basename(src_img.mask_path)}?v={mask_pipeline_version or 'legacy'}"
+        )
+
+        if mask_pipeline_version != "scene-mask-hybrid-v2":
+            # Single-model masks carry a real 0..1 confidence score, so the
+            # tolerance is a per-card minimum quality instead of coverage.
+            saved_min_quality = mask_override.get("min_mask_quality")
+            min_quality = mask_quality_tolerance(saved_min_quality)
+            stored_quality = float(src_img.mask_quality or 0)
+            if stored_quality > 0:
+                accepted = stored_quality >= min_quality
+                if include_scene_mask_editor:
+                    scene_mask_editor = {
+                        "available": True,
+                        "override_allowed": True,
+                        "kind": "quality",
+                        "source_failure_reason": "quality-below-threshold",
+                        "quality": stored_quality,
+                        "min_mask_quality": min_quality,
+                        "default_min_quality": MIN_QUALITY,
+                        "minimum_min_quality": MIN_QUALITY_OVERRIDE,
+                        "maximum_min_quality": MIN_QUALITY,
+                        "accepted": accepted,
+                        "candidate_mask_url": candidate_mask_url,
+                        "subject_channel_url": f"/api/masks/channels/{src_img.id}/subject",
+                    }
+                if accepted:
+                    mask_url = candidate_mask_url
+                    mask_status = "usable"
+                    mask_failure_reason = None
+                    mask_visual_mode = "layered"
+        else:
+            saved_mask_tolerance = mask_override.get("subject_coverage_tolerance")
             tolerance = scene_coverage_tolerance(saved_mask_tolerance)
             # Ordinary collection serialization only opens the PNG when a
             # saved per-card override can change the default decision. The
@@ -2230,13 +1986,11 @@ def _card_to_dict(db: Session, card: Card, *, include_scene_mask_editor: bool = 
                 )
             if candidate_metrics and candidate_metrics.get("reasons") == ["subject-dominates-frame"]:
                 effective_metrics = apply_scene_coverage_tolerance(candidate_metrics, tolerance)
-                candidate_mask_url = (
-                    f"/masks/{os.path.basename(src_img.mask_path)}?v={mask_pipeline_version}"
-                )
                 if include_scene_mask_editor:
                     scene_mask_editor = {
                         "available": True,
                         "override_allowed": True,
+                        "kind": "coverage",
                         "source_failure_reason": "subject-dominates-frame",
                         "metrics": candidate_metrics,
                         "effective_metrics": effective_metrics,
@@ -2581,10 +2335,6 @@ def _card_to_dict(db: Session, card: Card, *, include_scene_mask_editor: bool = 
         "is_relic": card.is_relic,   # legacy alias of foil — kept for old UI paths
         "is_unique": card.is_unique,
         "cxp": card.cxp,
-        "level": card_level(card),
-        "level_max": MAX_CARD_LEVEL,
-        "cxp_for_next": (None if card_level(card) >= MAX_CARD_LEVEL
-                         else LEVEL_CXP_STEP.get(rarity, 100) * card_level(card)),
         "rarity_score": rarity_score(card),
         "crs": round(card.crs or 0, 2),
         "rarity_class": (

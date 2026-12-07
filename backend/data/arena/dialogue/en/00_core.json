@@ -1,0 +1,195 @@
+{
+  "events": {
+    "match_start": {
+      "default": [
+        "Sit down, take it out, and try not to cum before I even play a card.",
+        "You picked me? Cute. Let's see how long that cock lasts."
+      ]
+    },
+    "her_turn": {
+      "default": [
+        "My turn. Hands where I can see them.",
+        "Watch closely. This one's for you."
+      ]
+    },
+    "her_plays_scene": {
+      "default": [
+        "Look at this one. You've stroked to it before, haven't you?",
+        "Stare at it. Don't you dare look away."
+      ]
+    },
+    "her_plays_gallery": {
+      "default": [
+        "A whole set, one after another. Keep stroking.",
+        "Let's see how many of these you survive in a row."
+      ]
+    },
+    "her_plays_cosplay": {
+      "default": [
+        "I'm staying right here on the table. Every turn, I'll be working on you.",
+        "This outfit stays out. Get used to it."
+      ]
+    },
+    "her_plays_collab": {
+      "default": [
+        "I brought a friend. Two of us on one cock.",
+        "Twice the girls, twice the trouble for you."
+      ]
+    },
+    "her_plays_hof": {
+      "default": [
+        "This is the one you crowned me for. You remember exactly how hard you came.",
+        "My Hall of Fame card. You made this. Now suffer for it."
+      ]
+    },
+    "super_effective": {
+      "default": [
+        "{tag}? I know exactly what you like.",
+        "Your stats told me everything. {tag} gets you every time."
+      ]
+    },
+    "mirror_hit": {
+      "default": [
+        "You brought MY card against me? That actually hurts.",
+        "Using me to beat me. Dirty. I kind of like it."
+      ]
+    },
+    "block": {
+      "default": [
+        "Edging already? Fine, hold it. I'll wait.",
+        "Pulling back? Smart. It won't save you forever."
+      ]
+    },
+    "last_block": {
+      "default": [
+        "That was your last one. Next time you just take it.",
+        "No more blocks. Now you're mine."
+      ]
+    },
+    "beg_ignored": {
+      "default": [
+        "Begging? Cute. I'm not stopping.",
+        "Nope. Keep stroking."
+      ]
+    },
+    "edge_again": {
+      "default": [
+        "You already pulled back. Stop twitching and watch."
+      ]
+    },
+    "edge_own_content": {
+      "default": [
+        "Can't even handle your own cards? Pathetic.",
+        "You're edging to your own attack? That's half the damage, genius."
+      ]
+    },
+    "pull_back": {
+      "default": [
+        "Edging on your own turn? That's going to cost you.",
+        "Too close already? I haven't even touched you yet."
+      ]
+    },
+    "low_stamina": {
+      "default": [
+        "You're shaking. You're so close, aren't you?",
+        "Look at you. One more push and you're done."
+      ]
+    },
+    "low_composure": {
+      "default": [
+        "Okay... okay, you're actually getting to me.",
+        "Fuck. Don't stop now. Don't you dare stop now."
+      ]
+    },
+    "sudden_death": {
+      "default": [
+        "We're both running out of time. Whoever breaks first loses.",
+        "Sudden death. Every turn hurts now, for both of us."
+      ]
+    },
+    "cum_turn": {
+      "default": [
+        "You came while you were still thinking? I didn't even attack!",
+        "On your own turn. Without me doing anything. Embarrassing."
+      ]
+    },
+    "cum_own_content": {
+      "default": [
+        "You came to your own card. Wow.",
+        "That was your attack, and you blew it. Literally."
+      ]
+    },
+    "cum_her_attack": {
+      "default": [
+        "There it is. Good boy. All of it.",
+        "I knew that one would get you. Keep going, empty it out."
+      ]
+    },
+    "cum_after": {
+      "default": [
+        "Again? You really can't stop, can you?",
+        "Another one. I'm counting, you know."
+      ]
+    },
+    "edge_after": {
+      "default": [
+        "Still edging? The match is over, sweetie."
+      ]
+    },
+    "surrender": {
+      "default": [
+        "Giving up? I'll remember this.",
+        "Running away with your cock in your hand. Classic."
+      ]
+    },
+    "loss_cum": {
+      "default": [
+        "I win. You came. That's how this always ends.",
+        "Rigged? Maybe. You still came."
+      ]
+    },
+    "loss_stamina": {
+      "default": [
+        "Out of stamina. You lasted longer than I expected. Not much longer.",
+        "Drained. Nothing left. My win."
+      ]
+    },
+    "loss_deck_out": {
+      "default": [
+        "No cards left? Then all you've got is me. Lose."
+      ]
+    },
+    "loss_surrender": {
+      "default": [
+        "Surrender accepted. Coward."
+      ]
+    },
+    "loss_sudden_death": {
+      "default": [
+        "Close. Not close enough. I'm still standing."
+      ]
+    },
+    "win_ko": {
+      "default": [
+        "Fuck... you actually beat me. Without cumming. Okay. Claim your reward.",
+        "You held it. You broke me first. I hate that I'm impressed."
+      ]
+    },
+    "win_her_deck_out": {
+      "default": [
+        "I ran out of cards... fine. You win this one."
+      ]
+    },
+    "win_sudden_death": {
+      "default": [
+        "You outlasted me. Barely. Enjoy it."
+      ]
+    },
+    "reward_cum": {
+      "default": [
+        "That's your prize. All of it, for me.",
+        "You earned that one. Good boy, let it all out."
+      ]
+    }
+  }
+}

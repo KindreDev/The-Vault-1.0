@@ -31,6 +31,7 @@ class MaskPresentationRequest(BaseModel):
     background_strength: float | None = Field(default=None, ge=0, le=1)
     subject_strength: float | None = Field(default=None, ge=0, le=1)
     subject_coverage_tolerance: float | None = Field(default=None, ge=0.72, le=0.98)
+    min_mask_quality: float | None = Field(default=None, ge=0.05, le=0.55)
 
 
 class PresentationRequest(BaseModel):
@@ -99,6 +100,14 @@ class ReleaseGenerationRequest(BaseModel):
     year: int
     month: int = Field(ge=1, le=12)
     regenerate: bool = False
+
+
+class StarterSelectionRequest(BaseModel):
+    creator_ids: list[int] = Field(default_factory=list, max_length=3)
+
+
+class StarterPurchaseRequest(BaseModel):
+    request_id: str = Field(min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 def _result(fn, *args, **kwargs):
@@ -239,6 +248,36 @@ def open_pack(product_id: int, request: OpenPackRequest, db: Session = Depends(g
         target_card_type=request.target_card_type,
     )
     return result
+
+
+@router.get("/featured")
+def featured(db: Session = Depends(get_db)):
+    from services.tcg_featured import featured_overview
+    return featured_overview(db)
+
+
+@router.get("/starters")
+def starters(db: Session = Depends(get_db)):
+    from services.tcg_starters import starter_overview
+    return starter_overview(db)
+
+
+@router.get("/starters/candidates")
+def starter_candidates(db: Session = Depends(get_db)):
+    from services.tcg_starters import starter_candidates as candidates
+    return candidates(db)
+
+
+@router.put("/starters")
+def set_starters(request: StarterSelectionRequest, db: Session = Depends(get_db)):
+    from services.tcg_starters import set_starters as update
+    return _result(update, db, request.creator_ids)
+
+
+@router.post("/starters/{creator_id}/purchase")
+def purchase_starter(creator_id: int, request: StarterPurchaseRequest, db: Session = Depends(get_db)):
+    from services.tcg_starters import purchase_starter as purchase
+    return _result(purchase, db, creator_id, request_id=request.request_id)
 
 
 @router.post("/binders/{binder_id}/session")

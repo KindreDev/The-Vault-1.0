@@ -238,6 +238,7 @@ from routers.tcg_v2 import router as tcg_v2_router
 from routers.tcg_room_module import router as tcg_room_module_router
 from routers.tcg_room import router as tcg_room_router
 from routers.tcg_traders import router as tcg_traders_router
+from routers.arena import router as arena_router
 
 # Group Chat is personal-mode content and isn't part of the public source tree.
 # Absent, the app runs normally — the feature simply isn't mounted.
@@ -512,6 +513,14 @@ def _migrate_add_columns():
         "CREATE INDEX IF NOT EXISTS ix_galleries_curate_snooze ON galleries(curate_snooze_until)",
         "CREATE INDEX IF NOT EXISTS ix_images_curated_at ON images(curated_at)",
         "CREATE INDEX IF NOT EXISTS ix_images_curate_snooze ON images(curate_snooze_until)",
+        # Arena: a refused beg followed by a loss locks her rematch for a while.
+        "ALTER TABLE arena_creator_progress ADD COLUMN denied_until DATETIME",
+        # Arena Edge Run: best score per deck.
+        "ALTER TABLE arena_decks ADD COLUMN best_run INTEGER",
+        # Arena stakes: what each side put up.
+        "ALTER TABLE arena_matches ADD COLUMN stakes_json TEXT",
+        # Arena Ranked: ranked / promotion details of a match.
+        "ALTER TABLE arena_matches ADD COLUMN ranked_json TEXT",
     ]
     with engine.connect() as conn:
         for sql in migrations:
@@ -1168,9 +1177,19 @@ async def stream_console_log(request: Request):
 async def _start_hof_schedule():
     from services.hof_schedule import run
     app.state.hof_schedule = asyncio.create_task(run())
+    # The Arena's Ranked ladder simulates its matches on the same kind of loop.
+    from services.arena.ladder_schedule import run as run_ladder
+    app.state.arena_ladder = asyncio.create_task(run_ladder())
 
 
 async def _stop_hof_schedule():
+    ladder = getattr(app.state, "arena_ladder", None)
+    if ladder:
+        ladder.cancel()
+        try:
+            await ladder
+        except asyncio.CancelledError:
+            pass
     task = getattr(app.state, "hof_schedule", None)
     if task:
         task.cancel()
@@ -1312,6 +1331,7 @@ app.include_router(tcg_v2_router)
 app.include_router(tcg_room_module_router)
 app.include_router(tcg_room_router)
 app.include_router(tcg_traders_router)
+app.include_router(arena_router)
 app.include_router(theme_packs.router, prefix="/api/theme-packs", tags=["theme-packs"])
 
 THUMBS_DIR = os.path.join(DATA_DIR, "thumbs")

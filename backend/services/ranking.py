@@ -241,8 +241,9 @@ def ranked_creator_ids(scores: dict) -> list:
 _GALLERY_KIND_FIELD = {"gallery_view": "views", "gallery_cum": "cum", "gallery_edge": "edges"}
 
 
-def _creator_event_sums(db: Session, since, until=None):
-    """Per-creator {views, cum, edges, image_views, view_seconds} inside a window."""
+def _creator_event_sums(db: Session, since, until=None, image_rows=None):
+    """Per-creator {views, cum, edges, image_views, view_seconds} inside a window.
+    `image_rows` reuses an already-fetched _creator_image_event_rows() result."""
     totals = {}
 
     def bucket(cid):
@@ -265,41 +266,96 @@ def _creator_event_sums(db: Session, since, until=None):
         if cid is not None:
             bucket(cid)[_GALLERY_KIND_FIELD[kind]] += int(total or 0)
 
-    pairs = _creator_image_pairs()
-    img_rows = bound(
-        db.query(pairs.c.creator_id, ActivityEvent.kind, func.sum(ActivityEvent.amount))
-          .join(ActivityEvent, ActivityEvent.image_id == pairs.c.image_id)
-          .filter(ActivityEvent.logged_at >= since,
-                  ActivityEvent.kind.in_(("view", "seconds")))
-    ).group_by(pairs.c.creator_id, ActivityEvent.kind).all()
-    for cid, kind, total in img_rows:
-        if cid is not None:
-            key = "image_views" if kind == "view" else "view_seconds"
-            bucket(cid)[key] += int(total or 0)
+    if image_rows is None:
+        image_rows = _creator_image_event_rows(db, since, until)
+    for cid, kind, total, _ in image_rows:
+        key = "image_views" if kind == "view" else "view_seconds"
+        bucket(cid)[key] += total
 
     return totals
 
 
-def _creator_dwell(db: Session, since, until=None):
-    """Per-creator seconds-per-photo inside a window. Photos only — a 20-minute
-    video and a photo studied for 20 seconds are not the same attention."""
-    pairs = _creator_image_pairs()
-    q = (
-        db.query(pairs.c.creator_id, ActivityEvent.kind, func.sum(ActivityEvent.amount))
-          .join(ActivityEvent, ActivityEvent.image_id == pairs.c.image_id)
-          .join(Image, Image.id == pairs.c.image_id)
-          .filter(ActivityEvent.logged_at >= since,
-                  ActivityEvent.kind.in_(("view", "seconds")),
-                  Image.is_video == False)  # noqa: E712
-    )
+_IN_CHUNK = 900   # stay well under SQLite's bound-parameter limit
+
+
+def _creators_of_images(db: Session, image_ids) -> dict:
+    """{image_id: {creator_id, ...}} through the image's gallery (direct FK or
+    M2M link) and through file-level assignments — the same paths, deduplicated
+    the same way, as _creator_image_pairs()."""
+    image_ids = list(image_ids)
+    owners = {iid: set() for iid in image_ids}
+    gallery_of = {}
+    for i in range(0, len(image_ids), _IN_CHUNK):
+        chunk = image_ids[i:i + _IN_CHUNK]
+        gallery_of.update(db.query(Image.id, Image.gallery_id).filter(Image.id.in_(chunk)).all())
+        for iid, cid in (db.query(image_creators.c.image_id, image_creators.c.creator_id)
+                           .filter(image_creators.c.image_id.in_(chunk)).all()):
+            owners[iid].add(int(cid))
+
+    gallery_ids = list({gid for gid in gallery_of.values() if gid is not None})
+    creators_of_gallery = {}
+    for i in range(0, len(gallery_ids), _IN_CHUNK):
+        chunk = gallery_ids[i:i + _IN_CHUNK]
+        for gid, cid in db.query(Gallery.id, Gallery.creator_id).filter(
+                Gallery.id.in_(chunk), Gallery.creator_id.isnot(None)).all():
+            creators_of_gallery.setdefault(gid, set()).add(int(cid))
+        for gid, cid in (db.query(gallery_creators.c.gallery_id, gallery_creators.c.creator_id)
+                           .filter(gallery_creators.c.gallery_id.in_(chunk)).all()):
+            creators_of_gallery.setdefault(gid, set()).add(int(cid))
+
+    for iid, gid in gallery_of.items():
+        owners[iid] |= creators_of_gallery.get(gid, set())
+    return owners
+
+
+def _creator_image_event_rows(db: Session, since, until=None):
+    """(creator_id, kind, total, is_video) for every view/seconds event inside
+    the window, credited to each creator who owns the file.
+
+    Starts from the window's events and looks up only the files they touched,
+    instead of joining every creator/file pair in the library — the window is
+    small, the library is not, and the old join cost ~2s on every board load.
+    """
+    q = (db.query(ActivityEvent.image_id, ActivityEvent.kind, func.sum(ActivityEvent.amount))
+           .filter(ActivityEvent.logged_at >= since,
+                   ActivityEvent.image_id.isnot(None),
+                   ActivityEvent.kind.in_(("view", "seconds"))))
     if until is not None:
         q = q.filter(ActivityEvent.logged_at < until)
-    rows = q.group_by(pairs.c.creator_id, ActivityEvent.kind).all()
-    secs, views = {}, {}
-    for cid, kind, total in rows:
-        if cid is None:
+    rows = q.group_by(ActivityEvent.image_id, ActivityEvent.kind).all()
+    if not rows:
+        return []
+
+    image_ids = {int(iid) for iid, _, _ in rows}
+    owners = _creators_of_images(db, image_ids)
+    ids = list(image_ids)
+    is_video = {}
+    for i in range(0, len(ids), _IN_CHUNK):
+        is_video.update(db.query(Image.id, Image.is_video).filter(Image.id.in_(ids[i:i + _IN_CHUNK])).all())
+
+    out = []
+    for iid, kind, total in rows:
+        iid = int(iid)
+        if iid not in is_video:      # event for a file that no longer exists
             continue
-        (views if kind == "view" else secs)[int(cid)] = int(total or 0)
+        for cid in owners.get(iid, ()):
+            out.append((cid, kind, int(total or 0), is_video[iid]))
+    return out
+
+
+def _creator_dwell(db: Session, since, until=None, image_rows=None):
+    """Per-creator seconds-per-photo inside a window. Photos only — a 20-minute
+    video and a photo studied for 20 seconds are not the same attention."""
+    if image_rows is None:
+        image_rows = _creator_image_event_rows(db, since, until)
+    secs, views = {}, {}
+    for cid, kind, total, video in image_rows:
+        # Same as the SQL `is_video == False` filter: an unknown (NULL) flag
+        # is not counted as a photo.
+        if video is None or video:
+            continue
+        target = views if kind == "view" else secs
+        target[cid] = target.get(cid, 0) + total
 
     return {
         cid: secs.get(cid, 0) / v
@@ -314,7 +370,8 @@ def score_all_creators_in_period(db: Session, since, until=None) -> dict:
     `until` closes the window at the far end — needed to score a period that has
     already finished (yesterday, last month) rather than one running up to now.
     """
-    sums = _creator_event_sums(db, since, until)
+    image_rows = _creator_image_event_rows(db, since, until)
+    sums = _creator_event_sums(db, since, until, image_rows)
 
     sess_q = (db.query(SessionLog.creator_id, func.count(SessionLog.id))
                 .filter(SessionLog.creator_id.isnot(None), SessionLog.logged_at >= since))
@@ -327,7 +384,7 @@ def score_all_creators_in_period(db: Session, since, until=None) -> dict:
             "views": 0, "cum": 0, "edges": 0, "image_views": 0, "view_seconds": 0,
         })
 
-    dwell_map = _creator_dwell(db, since, until)
+    dwell_map = _creator_dwell(db, since, until, image_rows)
     median_dwell = statistics.median(dwell_map.values()) if dwell_map else 0
 
     out = {}

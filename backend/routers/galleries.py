@@ -1243,6 +1243,7 @@ def gallery_picker_media(gallery_id: int, response: Response, search: str = '',
 def gallery_images(
     gallery_id: int,
     sort_by: Optional[str] = Query(None),
+    _seed: float = 0,  # stable shuffle seed for sort_by=random (see list_galleries)
     db: Session = Depends(get_db)
 ):
     gallery = db.query(Gallery).filter(Gallery.id == gallery_id).first()
@@ -1282,7 +1283,13 @@ def gallery_images(
         q = q.filter(Image.gallery_id == gallery_id)
 
     if sort_by == "random":
-        q = q.order_by(func.random())
+        # Seeded so rating or favouriting a file (which refetches) keeps the order.
+        if _seed:
+            _s = (int(abs(float(_seed)) * 1_000_000) % 99991) + 1
+            _b = (Image.id * _s + 54321) % 100003
+            q = q.order_by((_b * _b) % 100003, Image.id)
+        else:
+            q = q.order_by(func.random())
     elif sort_by == "date_added":
         q = q.order_by(Image.created_at.desc(), Image.id.desc())
     elif sort_by == "date_modified":

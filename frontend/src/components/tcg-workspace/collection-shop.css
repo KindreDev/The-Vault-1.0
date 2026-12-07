@@ -6,6 +6,7 @@
 .collection-shop button:focus-visible, .collection-shop select:focus-visible { outline: 2px solid var(--shop-accent); outline-offset: 3px; }
 .collection-shop-toolbar { min-height: 60px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; margin-bottom: 18px; border: 1px solid var(--c-border, #332b38); border-radius: 12px; background: var(--c-surface, #17121b); }
 .collection-shop-toolbar nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.collection-shop-release-filter { margin-right: auto; min-width: 220px; }
 .collection-shop-toolbar button { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid transparent; border-radius: 9px; color: var(--c-muted, #bdb2c8); background: transparent; }
 .collection-shop-toolbar button.active { color: var(--c-text, #fff); background: color-mix(in srgb, var(--shop-accent) 35%, var(--c-surface, #17121b)); border-color: color-mix(in srgb, var(--shop-accent) 45%, transparent); }
 .collection-shop select { max-width: 100%; color: var(--c-text, #f2edf5); background: var(--c-surface, #17121b); border: 1px solid var(--c-border, #332b38); border-radius: 8px; padding: 8px 10px; }

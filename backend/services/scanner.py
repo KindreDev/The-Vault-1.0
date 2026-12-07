@@ -23,7 +23,15 @@ def _natural_sort_key(s: str):
     """Windows-style natural sort: F1, F2 ... F9, F10, F11."""
     return [int(c) if c.isdigit() else c.lower() for c in re.split(r'(\d+)', s or '')]
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".jfif", ".png", ".gif", ".webp", ".bmp", ".tiff", ".avif"}
+try:
+    # Lets PIL open .heic/.heif (iPhone photos). Browsers can't display them,
+    # so /images/{id}/file converts to a cached JPEG when serving.
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except Exception:
+    pass
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".jfif", ".png", ".gif", ".webp", ".bmp", ".tiff", ".avif", ".heic", ".heif"}
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".wmv"}
 
 _HOUSEKEEPING_DIRS = {"@eadir", "$recycle.bin", "system volume information"}

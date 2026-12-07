@@ -817,7 +817,7 @@ def delete_image(image_id: int, keep_file: bool = False, db: Session = Depends(g
 # Mirrors services/scanner.py — file extensions we ever index, and therefore the
 # only ones the file endpoint will ever serve. Defense-in-depth.
 _SERVE_EXTS = {
-    ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".webp", ".bmp", ".tiff", ".avif",
+    ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".webp", ".bmp", ".tiff", ".avif", ".heic", ".heif",
     ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".wmv",
 }
 
@@ -1111,6 +1111,23 @@ def serve_image_file(image_id: int, request: Request, transcode: bool = Query(Fa
         except VideoPlaybackError as exc:
             raise HTTPException(502, str(exc)) from exc
         return _video_response(playback_path, request.headers.get("range"), request)
+    if ext in (".heic", ".heif"):
+        # Browsers can't render HEIC: convert once to a full-size JPEG and cache it.
+        import services.scanner  # registers the HEIF opener with PIL
+        from PIL import Image as PILImage, ImageOps
+        st = os.stat(img.file_path)
+        key = hashlib.sha256(f"{os.path.abspath(img.file_path)}\0{st.st_size}\0{st.st_mtime_ns}".encode()).hexdigest()[:16]
+        cache_dir = os.path.join(DATA_DIR, "heic_cache")
+        cache = os.path.join(cache_dir, f"{image_id}-{key}.jpg")
+        if not os.path.isfile(cache):
+            try:
+                os.makedirs(cache_dir, exist_ok=True)
+                with PILImage.open(img.file_path) as im:
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im.save(cache, "JPEG", quality=92)
+            except Exception as exc:
+                raise HTTPException(502, f"Could not decode HEIC: {exc}") from exc
+        return FileResponse(cache, media_type="image/jpeg")
     return FileResponse(img.file_path)
 
 _PREVIEW_WIDTHS = {720, 1080, 1440}   # allowed sizes so the cache can't be spammed

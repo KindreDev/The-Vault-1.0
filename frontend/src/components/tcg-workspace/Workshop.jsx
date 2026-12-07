@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Armchair, BookOpen, Coins, Minus, PackageOpen, Plus, ShoppingCart, Trash2, Truck } from 'lucide-react'
+import { Armchair, BookOpen, Coins, Minus, PackageOpen, Plus, ShoppingCart, Sparkles, Swords, Trash2, Truck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { apiErrorMessage, tcgRoomApi, tcgV2Api } from '../../lib/api'
 import { pendingPackPurchase } from '../../lib/packPurchase'
@@ -11,6 +11,8 @@ import { sampleBoosterArt } from './boosterArt'
 import TargetCardTypePicker from './TargetCardTypePicker'
 import './collection-shop.css'
 import TCGSelect from './TCGSelect'
+import FeaturedBanner from './FeaturedBanner'
+import StarterDecks from './StarterDecks'
 
 function ProductArt({ product }) {
   const candidates = product.preview_art_urls || []
@@ -36,6 +38,7 @@ export default function Workshop({ packs = [], releases = [], onOpenedPacks, onB
   const qc = useQueryClient()
   const [category, setCategory] = useState('all')
   const [sort, setSort] = useState('featured')
+  const [releaseFilter, setReleaseFilter] = useState('all')
   const [cart, setCart] = useState([])
   const [releaseIds, setReleaseIds] = useState({})
   const [targetTypes, setTargetTypes] = useState({})
@@ -45,8 +48,23 @@ export default function Workshop({ packs = [], releases = [], onOpenedPacks, onB
   const checkoutLock = useRef(false)
   const { data: shop, isLoading, isError, refetch } = useQuery({ queryKey: ['tcg-v2-workshop'], queryFn: () => tcgV2Api.workshop().then(r => r.data) })
   const { data: binders, isLoading: bindersLoading, isError: bindersError, refetch: retryBinders } = useQuery({ queryKey: ['tcg-v2-binders'], queryFn: () => tcgV2Api.binders().then(r => r.data) })
-  const products = [...packs.map(pack => ({ ...pack, key: `pack-${pack.id}`, kind: 'packs' })), ...BINDER_PRODUCTS]
-  const visible = category === 'furniture' ? [] : products.filter(product => category === 'all' || product.kind === category)
+  // Featured boosters are ordinary packs (cart, checkout and room orders treat
+  // them the same) that live on their own tab.
+  const products = [...packs.map(pack => ({ ...pack, key: `pack-${pack.id}`, kind: 'packs', tab: String(pack.product_kind || '').startsWith('featured') ? 'featured' : 'packs' })), ...BINDER_PRODUCTS]
+  // Release filter: 'all', 'evergreen' (packs/binders not tied to a monthly
+  // release) or a release id. Only releases that have packs here are offered,
+  // newest first (the releases prop is already sorted that way).
+  const packReleaseIds = new Set(packs.map(pack => pack.release_id).filter(Boolean))
+  const releaseOptions = [
+    { value: 'all', label: t('All releases') },
+    { value: 'evergreen', label: t('Always available') },
+    ...releases.filter(release => packReleaseIds.has(release.id)).map(release => ({ value: String(release.id), label: release.name })),
+  ]
+  const activeReleaseFilter = releaseOptions.some(option => option.value === releaseFilter) ? releaseFilter : 'all'
+  const matchesRelease = product => activeReleaseFilter === 'all'
+    || (activeReleaseFilter === 'evergreen' ? !product.release_id && product.tab !== 'featured' : String(product.release_id || '') === activeReleaseFilter)
+  const releaseFiltered = category === 'all' || category === 'packs'
+  const visible = category === 'furniture' || category === 'starters' ? [] : products.filter(product => (category === 'all' || (product.tab || product.kind) === category) && (!releaseFiltered || matchesRelease(product)))
   if (sort === 'price-low') visible.sort((a, b) => a.price - b.price)
   if (sort === 'price-high') visible.sort((a, b) => b.price - a.price)
   if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name))
@@ -180,9 +198,12 @@ export default function Workshop({ packs = [], releases = [], onOpenedPacks, onB
     <div className="collection-shop-catalog">
       {unfinished && <p role="status">{t('A booster purchase needs recovery. Resume it to retrieve the same cards without paying twice.')} <button disabled={pending} onClick={resumePurchase}>{t('Resume purchase')}</button></p>}
       <div className="collection-shop-toolbar">
-        <nav aria-label={t('Shop categories')}>{[['all', 'All', ShoppingCart], ['packs', 'Booster Packs', PackageOpen], ['binders', 'Binders', BookOpen], ...(furniture ? [['furniture', 'Furniture', Armchair]] : [])].map(([id, label, Icon]) => <button key={id} aria-pressed={category === id} className={category === id ? 'active' : ''} onClick={() => setCategory(id)}><Icon size={18} />{t(label)}</button>)}</nav>
-        <TCGSelect label={t('Sort products')} hideLabel value={sort} onChange={setSort} options={[{ value: 'featured', label: t('Featured') }, { value: 'price-low', label: t('Price: low to high') }, { value: 'price-high', label: t('Price: high to low') }, { value: 'name', label: t('Name') }]} />
+        <nav aria-label={t('Shop categories')}>{[['all', 'All', ShoppingCart], ['packs', 'Booster Packs', PackageOpen], ['featured', 'Featured', Sparkles], ...(parcelMode ? [] : [['starters', 'Starter Decks', Swords]]), ['binders', 'Binders', BookOpen], ...(furniture ? [['furniture', 'Furniture', Armchair]] : [])].map(([id, label, Icon]) => <button key={id} aria-pressed={category === id} className={category === id ? 'active' : ''} onClick={() => setCategory(id)}><Icon size={18} />{t(label)}</button>)}</nav>
+        {releaseFiltered && <div className="collection-shop-release-filter"><TCGSelect label={t('Filter by release')} hideLabel searchable={releaseOptions.length > 8} value={activeReleaseFilter} onChange={setReleaseFilter} options={releaseOptions} /></div>}
+        {category !== 'starters' && category !== 'furniture' && <TCGSelect label={t('Sort products')} hideLabel value={sort} onChange={setSort} options={[{ value: 'featured', label: t('Featured') }, { value: 'price-low', label: t('Price: low to high') }, { value: 'price-high', label: t('Price: high to low') }, { value: 'name', label: t('Name') }]} />}
       </div>
+      {category === 'featured' && <FeaturedBanner />}
+      {category === 'starters' && <StarterDecks onOpenedPacks={onOpenedPacks} onBusyChange={onBusyChange} onProgress={onProgress} />}
       {(isError || bindersError) && <p role="alert">{t('Could not load shop balances.')} <button onClick={() => { refetch(); retryBinders() }}>{t('Retry')}</button></p>}
       <div className="collection-shop-grid">{visible.map(product => {
         const binder = product.kind === 'binders'
@@ -211,7 +232,7 @@ export default function Workshop({ packs = [], releases = [], onOpenedPacks, onB
         </article>
       })}</div>
       {category === 'furniture' && furniture}
-      {category !== 'furniture' && !visible.length && <p>{t('No products available in this category.')}</p>}
+      {category !== 'furniture' && category !== 'starters' && !visible.length && <p>{t(category === 'featured' ? 'No featured boosters are on sale right now.' : 'No products available in this category.')}</p>}
     </div>
     <aside className="collection-shop-cart" aria-label={t('Your Cart')}>
       <header><ShoppingCart size={22} /><h2>{t('Your Cart')}</h2><span>{count}</span><button disabled={pending || Boolean(unfinished) || !count} onClick={() => setCart([])}>{t('Clear')}</button></header>

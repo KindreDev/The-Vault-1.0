@@ -1,0 +1,49 @@
+{
+  "events": {
+    "taunt_praise_works": {
+      "default": ["Aww. Okay, that actually got to me. I'll be nice for a bit.", "Stop, you're making me blush. Fine, I'll go easy."]
+    },
+    "taunt_praise_fails": {
+      "default": ["Flattery? Nice try, loser.", "Cute. Doesn't work on me."]
+    },
+    "taunt_praise_backfires": {
+      "default": ["Sucking up? Now I'm going to milk you just to watch you squirm.", "You think compliments save you? Hold still, I'm taking over."]
+    },
+    "taunt_tease_works": {
+      "default": ["Shut up... okay, maybe I am a little wet.", "You little shit. That actually worked."]
+    },
+    "taunt_tease_fails": {
+      "default": ["Teasing me? You're the one shaking.", "Nope. You're the one leaking, not me."]
+    },
+    "taunt_tease_backfires": {
+      "default": ["You want to tease? Fine. I'll tease you until you break.", "Bad idea. Hands off, I'm doing this myself."]
+    },
+    "taunt_provoke_works": {
+      "default": ["What did you just say?! Oh, you're going to pay for that.", "Boring?! I'll show you boring. I'm so fucking mad right now."]
+    },
+    "taunt_provoke_fails": {
+      "default": ["Is that supposed to hurt? Nice try, loser.", "I've heard worse from my mirror. Try again."]
+    },
+    "taunt_provoke_backfires": {
+      "default": ["Wrong thing to say. No cards. I'm milking you myself, full speed.", "Okay. Now I'm going to drain you just to shut you up."]
+    },
+    "taunt_flirt_works": {
+      "default": ["Fuck... say that again. Slower.", "Okay, now I'm horny. That's your fault."]
+    },
+    "taunt_flirt_fails": {
+      "default": ["You wish. Keep dreaming.", "In your dreams, maybe. Not tonight."]
+    },
+    "taunt_flirt_backfires": {
+      "default": ["You want me that bad? Then take this. All of it, nonstop.", "Talk dirty to me and I'll milk you dry. Here we go."]
+    },
+    "milk_start": {
+      "default": ["No cards this turn. Just me, full speed, until you beg.", "Fifteen seconds of me milking you. Don't you dare cum."]
+    },
+    "milk_done": {
+      "default": ["There. That's what you get for opening your mouth.", "Still alive? Barely. Your turn."]
+    },
+    "mood_neutral": {
+      "default": ["Okay. I'm calm again. Where were we?", "Back to business."]
+    }
+  }
+}

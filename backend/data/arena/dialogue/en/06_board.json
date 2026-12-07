@@ -1,0 +1,36 @@
+{
+  "events": {
+    "cover": {
+      "default": [
+        "Hiding behind {card}? Fine. She can take it for you.",
+        "Throwing {card} in front of me? Cute. Let's see how long she lasts.",
+        "Using your girl as a shield. That's so you.",
+        "Oh, {card} wants it instead? I'll make her squirm."
+      ]
+    },
+    "her_cover": {
+      "default": [
+        "Nope. {card} takes that one for me.",
+        "You'll have to get through {card} first, baby.",
+        "Mm, {card}, be a good girl and catch that for me.",
+        "Not me. Her. Try harder."
+      ]
+    },
+    "your_girl_flustered": {
+      "default": [
+        "{card} couldn't keep it together. One down.",
+        "Look at {card}, flustered and gone. Who's next?",
+        "Your girl broke first. They always do around me.",
+        "Bye, {card}. You're running out of girls to hide behind."
+      ]
+    },
+    "her_girl_flustered": {
+      "default": [
+        "Ugh, {card} lost her cool. Whatever, I have more.",
+        "You flustered {card}? Okay, that was kind of hot.",
+        "Fine, she's out. Don't get cocky.",
+        "{card} couldn't handle you. I can."
+      ]
+    }
+  }
+}

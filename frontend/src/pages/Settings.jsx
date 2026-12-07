@@ -2,7 +2,7 @@ import { createUpdatePoll } from '../lib/updatePolling'
 import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ChevronDown, Check, X, ScrollText, AlertCircle, Cpu, Download, RefreshCw, ShieldCheck, HardDrive, Globe, Clock, Sparkles, Type, FolderOpen, ScanLine, Archive, SlidersHorizontal, Smartphone, Copy, Keyboard, Droplets, Waves, Play, Gauge, LayoutDashboard } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Check, X, ScrollText, AlertCircle, Cpu, Download, RefreshCw, ShieldCheck, HardDrive, Globe, Clock, Sparkles, Type, FolderOpen, ScanLine, Archive, SlidersHorizontal, Smartphone, Copy, Keyboard, Droplets, Waves, Play, Gauge, LayoutDashboard, Swords } from 'lucide-react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { scannerApi, systemApi, creatorsApi, companionApi, themePacksApi } from '../lib/api'
 import { useVaultStore, PALETTES, FONTS, themePackFontOption } from '../store/vault'
@@ -17,6 +17,8 @@ import RootDropdown from '../components/settings/RootDropdown'
 import AITaggingPanel from '../components/ai-tagging/AITaggingPanel'
 import TagRolesPanel from '../components/ai-tagging/TagRolesPanel'
 import HoroscopeSetting from '../components/dashboard/HoroscopeSetting'
+import ArenaDeviceSetup from '../components/arena/ArenaDeviceSetup'
+import ArenaPrefs from '../components/arena/ArenaPrefs'
 // ── SettingsSection (accordion — mirrors Help.jsx Section) ───────────────────
 function ChangelogBody({ text }) {
   if (!text) return null
@@ -186,7 +188,13 @@ export function Settings() {
   const [storageInput, setStorageInput]     = React.useState('')
   const [storageState, setStorageState]     = React.useState('idle') // idle | saving | saved
   const qc = useQueryClient()
-  const [settingsTab, setSettingsTab] = React.useState('library')
+  // ?tab=session&open=arena opens a tab (and one section) straight away (the Arena's device button).
+  const linked = React.useMemo(() => new URLSearchParams(window.location.search), [])
+  const [settingsTab, setSettingsTab] = React.useState(() => (SETTINGS_TABS.some(x => x.id === linked.get('tab')) ? linked.get('tab') : 'library'))
+  const arenaLinked = linked.get('open') === 'arena'
+  React.useEffect(() => {
+    if (arenaLinked) setTimeout(() => document.getElementById('settings-arena-device')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300)
+  }, [arenaLinked])
   const packFileRef = React.useRef(null)
   const [packImporting, setPackImporting] = React.useState(false)
   const { data: installedThemePacks = [] } = useQuery({
@@ -1390,6 +1398,17 @@ export function Settings() {
                     {t('Edge Mode logs an edge whenever the device cuts out. Without a device, log one yourself with the Edge button in any viewer, or the "Log an edge" hotkey.')}
                   </div>
                 </SettingsSection>
+
+                <div id="settings-arena-device" style={{ scrollMarginTop: 16 }}>
+                  <SettingsSection title={t('Arena device setup')} icon={Swords} accentColor="var(--c-pink)" defaultOpen={arenaLinked}>
+                    <ArenaDeviceSetup />
+                  </SettingsSection>
+                </div>
+                <div>
+                  <SettingsSection title={t('Arena options')} icon={Swords} accentColor="var(--c-pink)" defaultOpen={arenaLinked}>
+                    <ArenaPrefs />
+                  </SettingsSection>
+                </div>
 
                 <SettingsSection title={t('Session history')} icon={Clock} accentColor="var(--c-amber)" defaultOpen={false}>
                   <div className="text-[15px] text-white/35">

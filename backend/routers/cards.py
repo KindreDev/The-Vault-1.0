@@ -67,7 +67,7 @@ def get_inventory(
         r = norm_rarity(inv.card.rarity)
         # True Rarity: sort by the scarcity-aware Collection Rarity Score so a
         # scarce low-tier card can outrank a generic high-tier one. Falls back to
-        # the tier×foil×level score for any card not yet scored (crs == 0).
+        # the tier×foil score for any card not yet scored (crs == 0).
         crs = inv.card.crs or rarity_score(inv.card)
         if sort == "rarity_desc":
             return (-crs, -rarity_score(inv.card))

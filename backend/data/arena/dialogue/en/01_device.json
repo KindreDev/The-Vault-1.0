@@ -1,0 +1,100 @@
+{
+  "events": {
+    "stalling": {
+      "default": [
+        "Thinking? Take your time. I'll just keep stroking you faster.",
+        "Every second you stall, I speed up. Play a card."
+      ]
+    },
+    "milking_start": {
+      "default": [
+        "You came, so now I keep going. Thirty seconds, you don't get to leave.",
+        "Oh, I'm not stopping just because you came. Sit there and take it."
+      ]
+    },
+    "leave_unlocked": {
+      "default": [
+        "You can leave now. Or you can stay and let me keep milking you. Your call.",
+        "The door's open. I'll keep going until you walk out."
+      ]
+    },
+    "milking_cum": {
+      "default": [
+        "Another one? I'm counting every drop.",
+        "Look at you, still leaking for me. Pathetic. Keep going."
+      ]
+    },
+    "milking_edge": {
+      "default": [
+        "Edging now? You already lost, idiot.",
+        "Holding back after you came? Cute. Doesn't matter."
+      ]
+    },
+    "ruin_start": {
+      "default": [
+        "No stamina left. Now I push you right to the edge, and you tell me when you cum.",
+        "You're empty. Let's see how fast I can get you there, then I ruin it."
+      ]
+    },
+    "ruin_cum": {
+      "default": [
+        "Ruined. I stopped dead right when you needed it.",
+        "There it goes, all wasted. Did that feel good? It wasn't supposed to."
+      ]
+    },
+    "ruin_again": {
+      "default": [
+        "Again. I'm building you back up so I can ruin the next one too.",
+        "One wasn't enough for me. Here we go again."
+      ]
+    },
+    "ruin_done": {
+      "default": [
+        "Okay, I'm done with you. Go clean yourself up.",
+        "That's enough ruining for today. You can leave."
+      ]
+    },
+    "ruin_edge": {
+      "default": [
+        "Edging during your punishment? I'm laughing at you.",
+        "Hold it all you want. I'm not slowing down."
+      ]
+    },
+    "tease_start": {
+      "default": [
+        "Out of cards. Now you get the tip and nothing else. No cumming.",
+        "Just the tip, nice and slow. And you don't get to finish."
+      ]
+    },
+    "tease_cum": {
+      "default": [
+        "I said no finishing. You couldn't even obey that.",
+        "You came from the tip? Wow. That's sad."
+      ]
+    },
+    "tease_done": {
+      "default": [
+        "That's all you get. Leave with it still aching.",
+        "Done. No release for losers who run out of cards."
+      ]
+    },
+    "surrender_milking": {
+      "default": [
+        "You quit, so you pay. A little milking before you go.",
+        "Cowards don't get to leave clean. Hold still."
+      ]
+    },
+    "surrender_done": {
+      "default": [
+        "That's enough. Get out of here, coward.",
+        "Done with you. Next time don't quit on me."
+      ]
+    },
+    "finish_script": {
+      "default": [
+        "This one comes with my script. Let it take you.",
+        "I made this one move with you. Finish to it."
+      ]
+    }
+  }
+}

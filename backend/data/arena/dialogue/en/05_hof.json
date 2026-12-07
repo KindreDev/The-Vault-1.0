@@ -1,0 +1,58 @@
+{
+  "events": {
+    "assist_play": {
+      "default": ["You brought one of my crowns against me? Oh, this is personal now.", "A Hall of Fame girl on your side? Cheater."]
+    },
+    "assist_joins": {
+      "default": ["Great, now she's helping you. Two on one.", "So she's staying to watch? Fine. Let her."]
+    },
+    "assist_tick": {
+      "default": ["She keeps going at me. Make her stop.", "Your crowned girl is ganging up on me."]
+    },
+    "hof_printed": {
+      "default": ["That's a crown card. I know exactly what it can do.", "Using a Hall of Fame card like that? Dirty."]
+    },
+    "encore": {
+      "default": ["Bringing your best cards back? That's not fair.", "Encore? You just want to watch those again."]
+    },
+    "steal": {
+      "default": ["Hey! Give that back, that's my card!", "You stole my outfit right off the table?"]
+    },
+    "steal_nothing": {
+      "default": ["Nothing on my side to steal. Nice try.", "My field's empty, genius."]
+    },
+    "scripted_dare_start": {
+      "default": ["The script runs your device now. Survive every stroke of it.", "That video has a script. Let it take you and don't you dare edge."]
+    },
+    "last_stand": {
+      "default": ["You burned a crown card just to stay alive? Desperate. I like it.", "One Stamina left and still holding on? Cute."]
+    },
+    "crown_clash": {
+      "default": ["You cancelled my finisher with a crown?! No... no!", "Crown Clash. You actually stopped me. I hate this."]
+    },
+    "clash_edge": {
+      "default": ["Even during your reward you're edging? Relax.", "Enjoy it. It's slow and gentle for a reason."]
+    },
+    "clash_done": {
+      "default": ["Reward's over. And I still have to skip my turn. Ugh.", "Fine. Your turn. Again."]
+    },
+    "cum_clash": {
+      "default": ["You won the clash and then came anyway? I still win.", "All that and you blew it during the reward. Mine."]
+    },
+    "her_window_boosted": {
+      "default": ["I'm burning one of my crowns on this. Try to clash that.", "Boosted with my Hall of Fame card. You won't stop this one."]
+    },
+    "unblockable": {
+      "default": ["My first hit can't be blocked. Take it.", "No blocking this one, sweetie."]
+    },
+    "dethroned_heal": {
+      "default": ["I lost my crown once. I'm not losing to you. Back to fifty.", "You think I'm done? I was a queen. Get up, me."]
+    },
+    "reigning_start": {
+      "default": ["Kneel. You're fighting the reigning queen of your Hall of Fame.", "You crowned me number one. Now you have to beat me."]
+    },
+    "dethroned_start": {
+      "default": ["I used to be your number one. I'm still mad about it.", "You dethroned me. Let's see you do it again."]
+    }
+  }
+}

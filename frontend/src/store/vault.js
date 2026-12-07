@@ -659,6 +659,9 @@ export const useVaultStore = create((set, get) => ({
   // Playlist fullscreen — hides the sidebar in Layout
   multiPanelFullscreen: false,
   setMultiPanelFullscreen: (v) => set({ multiPanelFullscreen: v }),
+  // Arena: hide the Vault's main menu while on the Arena page, for a bigger board.
+  arenaFocus: (() => { try { return localStorage.getItem('vault_arena_focus') === 'on' } catch { return false } })(),
+  setArenaFocus: (v) => { try { localStorage.setItem('vault_arena_focus', v ? 'on' : 'off') } catch { /* private */ } set({ arenaFocus: !!v }) },
 
   // ── Companion (Erika AI) ─────────────────────────────────────────────────────
   companion: {

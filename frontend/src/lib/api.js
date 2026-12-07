@@ -249,6 +249,7 @@ export const creatorsApi = {
   topImages:         (id, n)  => api.get(`/creators/${id}/top-images`, { params: { limit: n } }),
   stats:             (id)     => api.get(`/creators/${id}/stats`),
   collage:           (id, n = 30) => api.get(`/creators/${id}/collage`, { params: { limit: n } }),
+  hofReport:         (id, period = 'all', ago = 0) => api.get(`/creators/${id}/hof-report`, { params: { period, ago } }),
   setAvatarRandom:   (id, excludePath) => api.post(`/creators/${id}/set-avatar-random`, excludePath ? { exclude_path: excludePath } : {}),
   setBannerRandom:   (id, excludeId)   => api.post(`/creators/${id}/set-banner-random`,  excludeId   ? { exclude_id:   excludeId   } : {}),
   uploadBanner:      (id, file) => {
@@ -642,6 +643,11 @@ export const tcgV2Api = {
   updateBinder:          (id, data)      => api.put(`/tcg-v2/binders/${id}`, data),
   setBinderSlot:        (id, data)      => api.put(`/tcg-v2/binders/${id}/slot`, data),
   addBinderCards:       (id, cardIds)   => api.put(`/tcg-v2/binders/${id}/cards`, { card_ids: cardIds }),
+  featured:             ()              => api.get('/tcg-v2/featured'),
+  starters:             ()              => api.get('/tcg-v2/starters'),
+  starterCandidates:    ()              => api.get('/tcg-v2/starters/candidates'),
+  setStarters:          (creatorIds)    => api.put('/tcg-v2/starters', { creator_ids: creatorIds }),
+  buyStarter:           (creatorId, requestId) => api.post(`/tcg-v2/starters/${creatorId}/purchase`, { request_id: requestId }, { timeout: 300000 }),
   workshop:             ()              => api.get('/tcg-v2/workshop'),
   unlockWorkshopItem:   (id)            => api.post(`/tcg-v2/workshop/${id}/unlock`),
 }
@@ -706,6 +712,39 @@ export const tcgTradersApi = {
   accept:          (offerId)                  => api.post(`/tcg-traders/offers/${offerId}/accept`),
   refuse:          (offerId)                  => api.post(`/tcg-traders/offers/${offerId}/refuse`),
   history:         (limit = 100)              => api.get('/tcg-traders/history/transactions', { params: { limit } }),
+}
+
+// ── Arena (card battles against creators) ─────────────────────────────────────
+export const arenaApi = {
+  settings:    ()          => api.get('/arena/settings'),
+  saveSettings: (data)     => api.put('/arena/settings', data),
+  startTutorial: ()        => api.post('/arena/tutorial', null, { timeout: 120000 }),
+  collection:  ()          => api.get('/arena/collection', { timeout: 120000 }),
+  decks:       ()          => api.get('/arena/decks'),
+  createDeck:  (data)      => api.post('/arena/decks', data),
+  updateDeck:  (id, data)  => api.put(`/arena/decks/${id}`, data),
+  deleteDeck:  (id)        => api.delete(`/arena/decks/${id}`),
+  opponents:   ()          => api.get('/arena/opponents', { timeout: 120000 }),
+  history:     ()          => api.get('/arena/matches'),
+  activeMatch: ()          => api.get('/arena/matches/active'),
+  match:       (id)        => api.get(`/arena/matches/${id}`),
+  startMatch:  (data)      => api.post('/arena/matches', data, { timeout: 120000 }),
+  // Logging a cum can take seconds; the board waits instead of racing ahead.
+  action:      (id, data)  => api.post(`/arena/matches/${id}/action`, data, { timeout: 120000 }),
+  summary:     ()          => api.get('/arena/summary'),
+  creator:     (id)        => api.get(`/arena/creators/${id}`),
+  portraitCandidates: (id, mood) => api.get(`/arena/creators/${id}/portrait-candidates`, { params: { mood } }),
+  setPortrait: (id, data)  => api.put(`/arena/creators/${id}/portraits`, data),
+  startRun:    (data)      => api.post('/arena/runs', data, { timeout: 120000 }),
+  runBest:     ()          => api.get('/arena/runs/best'),
+  stakePreview: (data)     => api.post('/arena/stakes/preview', data, { timeout: 120000 }),
+  double:      (id, data)  => api.post(`/arena/matches/${id}/double`, data, { timeout: 120000 }),
+  rankedMe:        ()       => api.get('/arena/ranked/me', { timeout: 120000 }),
+  rankedStandings: ()       => api.get('/arena/ranked/standings', { timeout: 120000 }),
+  rankedFeed:      ()       => api.get('/arena/ranked/feed'),
+  rankedOpponents: ()       => api.get('/arena/ranked/opponents', { timeout: 120000 }),
+  rankedStart:     (data)   => api.post('/arena/ranked/matches', data, { timeout: 120000 }),
+  rankedPromotion: (data)   => api.post('/arena/ranked/promotion', data, { timeout: 120000 }),
 }
 
 export const cardMasksApi = {

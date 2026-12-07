@@ -8,6 +8,7 @@ export const PACK_WRAPPERS = {
   permanent: '/tcg-booster-permanent-cutout.png', release_standard: '/tcg-booster-standard-cutout.png',
   release_premium: '/tcg-booster-premium-cutout.png', limited: '/tcg-booster-limited-cutout.png',
   weekly_protection: '/tcg-booster-limited-cutout.png',
+  featured_base: '/tcg-booster-standard-cutout.png', featured_premium: '/tcg-booster-premium-cutout.png',
 }
 // Tokens belong to a product, even when cart lines select different releases.
 export function priceCart(lines, binderCount) {

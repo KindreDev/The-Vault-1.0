@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from sqlalchemy import case
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from models import IntakeRoot, IntakeFolder, IntakeItem, Creator, Gallery, LibraryRoot, Image
@@ -64,7 +64,15 @@ _intake_state = {
 
 
 def get_intake_state() -> dict:
-    return {k: v for k, v in _intake_state.items() if k != "cancelled"}
+    return {k: v for k, v in _intake_state.items() if k not in ("cancelled", "finished")}
+
+
+def get_intake_status() -> dict:
+    """What the Loading Bay polls: live progress plus finished queued sorts."""
+    state = get_intake_state()
+    state["finished"] = dict(_intake_state.get("finished") or {})
+    state["queued"] = queued_counts()
+    return state
 
 
 def _set_state(**kw):
@@ -77,6 +85,80 @@ def cancel_intake():
 
 def _cancelled() -> bool:
     return bool(_intake_state.get("cancelled"))
+
+
+# ── Background sort queue ─────────────────────────────────────────────────────
+# Sorting a selection marks its rows "queued" straight away so they leave the
+# Loading Bay view while the job waits in the task queue. These sets record which
+# rows a live job still owns; a "queued" row nobody owns (the app restarted, or
+# the job was removed from the queue) goes back to "pending".
+_owned_items: set = set()
+_owned_folders: set = set()
+_FINISHED_KEEP = 40
+
+
+def queue_rows(db: Session, model, ids: list) -> list:
+    """Mark pending/errored rows as queued and claim them. Returns claimed ids."""
+    owned = _owned_folders if model is IntakeFolder else _owned_items
+    rows = (db.query(model)
+              .filter(model.id.in_([int(i) for i in ids]),
+                      model.status.in_(("pending", "error")))
+              .all())
+    for row in rows:
+        row.status = "queued"
+        row.error = None
+    db.commit()
+    claimed = [row.id for row in rows]
+    owned.update(claimed)
+    return claimed
+
+
+def release_rows(model, ids: list):
+    """Give unprocessed queued rows back to the Loading Bay and drop ownership."""
+    owned = _owned_folders if model is IntakeFolder else _owned_items
+    owned.difference_update(ids)
+    db = SessionLocal()
+    try:
+        (db.query(model)
+           .filter(model.id.in_(list(ids)), model.status == "queued")
+           .update({model.status: "pending"}, synchronize_session=False))
+        db.commit()
+    finally:
+        db.close()
+
+
+def _release_orphans(db: Session):
+    for model, owned in ((IntakeItem, _owned_items), (IntakeFolder, _owned_folders)):
+        q = db.query(model).filter(model.status == "queued")
+        if owned:
+            q = q.filter(~model.id.in_(list(owned)))
+        if q.update({model.status: "pending"}, synchronize_session=False):
+            db.commit()
+
+
+def queued_counts() -> dict:
+    return {"files": len(_owned_items), "folders": len(_owned_folders)}
+
+
+def _finish_job(job_id: Optional[str], label: str, report: list, fatal: Optional[str] = None):
+    """Record the outcome so the task queue marks failures and the UI can report them."""
+    failed = [r for r in report if r.get("result") == "error"]
+    ok = len(report) - len(failed)
+    lines = [f"{r.get('filename')}: {r.get('message')}" for r in failed]
+    if fatal:
+        lines.insert(0, fatal)
+    warnings = [r["warning"] for r in report if r.get("warning")]
+    if failed or fatal:
+        head = f"{label}: {ok} done, {len(failed)} failed — returned to the Loading Bay."
+        _set_state(status="failed", message=" ".join([head] + lines[:5]
+                                                     + ([f"(+{len(lines) - 5} more)"] if len(lines) > 5 else [])))
+    else:
+        _set_state(status="done")
+    finished = _intake_state.setdefault("finished", {})
+    finished[job_id] = {"label": label, "ok": ok, "failed": len(failed),
+                        "errors": lines, "warnings": warnings}
+    while len(finished) > _FINISHED_KEEP:
+        finished.pop(next(iter(finished)))
 
 
 # ── Config (new-creator base folder + archive extraction toggle) ───────────────
@@ -811,7 +893,7 @@ def _drop_folder_row(db: Session, source_path: str):
 def scan_intake(db: Session, root_id: Optional[int] = None, job_id: Optional[str] = None):
     """Discover loose root files plus top-level gallery-folder packages."""
     _set_state(running=True, progress=0, total=0, current_path=None,
-               cancelled=False, message="Scanning intake…",
+               cancelled=False, message="Scanning intake…", status=None,
                job_id=job_id, done_job_id=None)
     try:
         q = db.query(IntakeRoot).filter(IntakeRoot.enabled == True)  # noqa: E712
@@ -896,7 +978,7 @@ def scan_intake(db: Session, root_id: Optional[int] = None, job_id: Optional[str
                                           name=entry.name, status="pending")
                     db.add(folder)
                     db.flush()
-                elif folder.status in ("committed", "error"):
+                elif folder.status in ("committed", "error") and folder.id not in _owned_folders:
                     # A committed folder that exists again is a new download
                     # reusing the name; an errored one gets another try.
                     folder.status = "pending"
@@ -949,7 +1031,7 @@ def scan_intake(db: Session, root_id: Optional[int] = None, job_id: Optional[str
                     # The last import failed (often "file in use"); offer it again.
                     existing.status = "pending"
                     existing.error = None
-                if unchanged and existing.status in ("pending", "ignored", "committed"):
+                if unchanged and existing.status in ("pending", "ignored", "committed", "queued"):
                     # committed + unchanged = an archive kept after extraction.
                     if folder and not folder.thumb_path and existing.thumb_path:
                         folder.thumb_path = existing.thumb_path
@@ -1113,6 +1195,12 @@ def _resolve_target(db: Session, target: dict) -> tuple[str, Optional[Gallery]]:
         name = (nc.get("name") or "").strip()
         if not name:
             raise ValueError("New creator name is required.")
+        # Several queued sorts can name the same new creator; the first one
+        # creates her and the rest land in the same place.
+        existing = (db.query(Creator)
+                      .filter(func.lower(Creator.name) == name.lower()).first())
+        if existing:
+            return _resolve_creator_root(db, existing), None
         creator = Creator(name=name)
         ct = nc.get("creator_type")
         if ct:
@@ -1211,15 +1299,40 @@ def validate_unsorted_folder(db: Session, path: str) -> str:
 
 
 # ── Commit: physically move items into the vault ───────────────────────────────
+def target_label(target: dict, count: int, noun: str) -> str:
+    """Human label for a queued sort, e.g. 'Sort 12 files → Saya'."""
+    mode = target.get("mode")
+    if mode == "unsorted":
+        where = "Unsorted"
+    elif mode == "new_creator":
+        where = (target.get("new_creator") or {}).get("name") or "new creator"
+    else:
+        db = SessionLocal()
+        try:
+            creator = db.query(Creator).filter(Creator.id == target.get("creator_id")).first()
+            where = creator.name if creator else "creator"
+            if mode == "existing_gallery":
+                gallery = db.query(Gallery).filter(Gallery.id == target.get("gallery_id")).first()
+                if gallery:
+                    where = f"{where} / {gallery.name}"
+            elif mode == "new_folder" and target.get("folder_name"):
+                where = f"{where} / {target['folder_name']}"
+        finally:
+            db.close()
+    plural = noun if count == 1 else ("gallery folders" if noun == "gallery folder" else noun + "s")
+    return f"Sort {count} {plural} → {where}"
+
+
 def commit_items(db: Session, item_ids: list, target: dict, job_id: Optional[str] = None):
     """Move each pending item to the resolved destination, then rescan the
     affected folders so the vault registers them. Per-item resilient — one
     failure never aborts the batch."""
     _intake_state.pop("report", None)  # a stale report must never masquerade as this job's
     _set_state(running=True, progress=0, total=len(item_ids), current_path=None,
-               cancelled=False, message="Committing…",
+               cancelled=False, message="Committing…", status=None,
                job_id=job_id, done_job_id=None)
     report = []
+    fatal = None
     scan_dirs = {}   # folder -> scan its subfolders too?
     warnings = []
     try:
@@ -1238,7 +1351,7 @@ def commit_items(db: Session, item_ids: list, target: dict, job_id: Optional[str
                 _set_state(message="Commit cancelled.")
                 break
             item = db.query(IntakeItem).filter(IntakeItem.id == iid).first()
-            if not item or item.status == "committed":
+            if not item or item.status != "queued":
                 continue
             _set_state(progress=idx + 1, current_path=item.source_path)
             try:
@@ -1284,7 +1397,8 @@ def commit_items(db: Session, item_ids: list, target: dict, job_id: Optional[str
                 report.append({"item_id": iid, "filename": item.filename,
                                "result": result, "dest": dest})
             except Exception as e:
-                item.status = "error"
+                # Failed files go straight back into the Loading Bay with the reason.
+                item.status = "pending"
                 item.error = str(e)
                 report.append({"item_id": iid, "filename": item.filename,
                                "result": "error", "message": str(e)})
@@ -1328,13 +1442,16 @@ def commit_items(db: Session, item_ids: list, target: dict, job_id: Optional[str
                             + (" " + " ".join(warnings) if warnings else "")))
     except Exception as e:
         db.rollback()
-        _set_state(message=f"Commit error: {e}")
+        fatal = f"Commit error: {e}"
+        _set_state(message=fatal)
     finally:
+        db.close()
+        release_rows(IntakeItem, item_ids)
+        _finish_job(job_id, target_label(target, len(item_ids), "file"), report, fatal)
         # Report must be visible before done_job_id/running flip, or a poll
         # landing in between reads "finished, empty report" → "0 sorted".
         _intake_state["report"] = report
         _set_state(done_job_id=job_id, running=False, current_path=None)
-        db.close()
     return report
 
 
@@ -1342,9 +1459,10 @@ def commit_folders(db: Session, folder_ids: list, target: dict, job_id: Optional
     """Move complete gallery packages beneath a creator root and scan them."""
     _intake_state.pop("report", None)
     _set_state(running=True, progress=0, total=len(folder_ids), current_path=None,
-               cancelled=False, message="Importing galleries…",
+               cancelled=False, message="Importing galleries…", status=None,
                job_id=job_id, done_job_id=None)
     report = []
+    fatal = None
     try:
         if target.get("mode") in ("existing_gallery", "new_folder"):
             raise ValueError("Whole galleries must be sent to a creator root.")
@@ -1356,7 +1474,7 @@ def commit_folders(db: Session, folder_ids: list, target: dict, job_id: Optional
             if _cancelled():
                 break
             folder = db.query(IntakeFolder).filter(IntakeFolder.id == folder_id).first()
-            if not folder or folder.status == "committed":
+            if not folder or folder.status != "queued":
                 continue
             _set_state(progress=idx + 1, current_path=folder.source_path)
             try:
@@ -1390,7 +1508,7 @@ def commit_folders(db: Session, folder_ids: list, target: dict, job_id: Optional
                     row["warning"] = problem
                 report.append(row)
             except Exception as exc:
-                folder.status = "error"
+                folder.status = "pending"
                 folder.error = str(exc)
                 db.commit()
                 report.append({"folder_id": folder.id, "filename": folder.name,
@@ -1399,11 +1517,14 @@ def commit_folders(db: Session, folder_ids: list, target: dict, job_id: Optional
         _set_state(message=f"Imported {succeeded} gallery folder(s).")
     except Exception as exc:
         db.rollback()
-        _set_state(message=f"Gallery import error: {exc}")
+        fatal = f"Gallery import error: {exc}"
+        _set_state(message=fatal)
     finally:
+        db.close()
+        release_rows(IntakeFolder, folder_ids)
+        _finish_job(job_id, target_label(target, len(folder_ids), "gallery folder"), report, fatal)
         _intake_state["report"] = report
         _set_state(done_job_id=job_id, running=False, current_path=None)
-        db.close()
     return report
 
 
@@ -1646,6 +1767,7 @@ def _item_payload(db: Session, item: IntakeItem, cache: Optional[dict] = None) -
 def list_items(db: Session, *, status: str = "pending", page: int = 1, limit: int = 120,
                kind: str = "all", search: str = "", duplicates: str = "all",
                sort: str = "date", direction: str = "desc") -> dict:
+    _release_orphans(db)
     q = _item_query(db, status, kind, search, duplicates)
     total = q.count()
     duplicate_total = q.filter(IntakeItem.duplicate_of.isnot(None)).count()
@@ -1674,6 +1796,7 @@ def list_items(db: Session, *, status: str = "pending", page: int = 1, limit: in
 def list_folders(db: Session, *, status: str = "pending", page: int = 1,
                  limit: int = 60, search: str = "", sort: str = "date",
                  direction: str = "desc") -> dict:
+    _release_orphans(db)
     q = db.query(IntakeFolder)
     if status and status != "all":
         q = q.filter(IntakeFolder.status == status)
@@ -1837,6 +1960,7 @@ def remove_root(db: Session, root_id: int) -> bool:
 
 def summary(db: Session) -> dict:
     """Counts for the Dashboard badge."""
+    _release_orphans(db)
     files = (db.query(IntakeItem)
                .filter(IntakeItem.status == "pending", IntakeItem.folder_id.is_(None)).count())
     folders = db.query(IntakeFolder).filter(IntakeFolder.status == "pending").count()

@@ -16,6 +16,7 @@ import { RARITY_COLORS } from '../lib/entityColors'
 
 import ModalLayer from './ModalLayer'
 import HonoursPanel from './stats/HonoursPanel'
+import HofReportPanel from './stats/HofReportPanel'
 // ── Rarity accent (mirrors HallOfFame) ────────────────────────────────────────
 
 // ── Formatters ────────────────────────────────────────────────────────────────
@@ -169,7 +170,7 @@ function Standout({ label, thumb, title, meta, accent, onClick }) {
 }
 
 // ── Main body (given loaded data) ─────────────────────────────────────────────
-function StatsBody({ d, onNavigate, onClose }) {
+function StatsBody({ d, board, onNavigate, onClose }) {
   const t = useT()
   const accent = RARITY_COLORS[d.card_rarity] || RARITY_COLORS.common
   const avatarUrl = d.avatar_path ? `/api/creators/${d.id}/avatar-thumb?size=640` : null
@@ -264,6 +265,15 @@ function StatsBody({ d, onNavigate, onClose }) {
           </div>
         </div>
       </div>
+
+      {/* Opened from a Hall of Fame board: explain her place on THAT board
+          before her lifetime numbers, since that is what was clicked. */}
+      {board?.period && (
+        <HofReportPanel creatorId={d.id} name={d.name} period={board.period} ago={board.ago || 0}
+                        periodLabel={board.label}
+                        onOpenImage={(f) => go(`/galleries/${f.gallery_id}?openImage=${f.id}`)}
+                        onOpenGallery={(g) => go(`/galleries/${g.id}`)} />
+      )}
 
       {/* Honours sit above the panel grid and span it — a crown is the loudest
           fact about a creator, and burying it in a column would undersell it. */}
@@ -375,7 +385,7 @@ function StatsBody({ d, onNavigate, onClose }) {
             <Stat label="Favorites" value={num(d.favorite_image_count)} />
             <Stat label="Rated" value={`${d.rated_pct ?? 0}%`} sub={`${num(d.rated_image_count)} photos`} />
             <Stat label="Tagged" value={`${d.tagged_pct ?? 0}%`} sub={`${num(d.tagged_image_count)} photos`} />
-            <Stat label="Rarity" value={(d.card_rarity || 'common')} sub={`card lvl ${d.card_level ?? 1}`} accent={accent} />
+            <Stat label="Rarity" value={(d.card_rarity || 'common')} accent={accent} />
           </div>
         </Panel>
 
@@ -487,7 +497,9 @@ function StatsBody({ d, onNavigate, onClose }) {
 }
 
 // ── Modal shell ───────────────────────────────────────────────────────────────
-export default function CreatorStatsModal({ creatorId, onClose }) {
+// `board` ({ period, ago, label }) is the Hall of Fame board she was clicked on;
+// when given, the modal leads with why she ranks where she does on it.
+export default function CreatorStatsModal({ creatorId, board, onClose }) {
   const t = useT()
   const navigate = useNavigate()
   const { data, isLoading, isError } = useQuery({
@@ -542,7 +554,7 @@ export default function CreatorStatsModal({ creatorId, onClose }) {
                   {t("Couldn't load her stats. Try again.")}
                 </div>
               )}
-              {data && <StatsBody d={data} onNavigate={navigate} onClose={onClose} />}
+              {data && <StatsBody d={data} board={board} onNavigate={navigate} onClose={onClose} />}
             </div>
           </motion.div>
         </motion.div></ModalLayer>

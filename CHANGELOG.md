@@ -15,6 +15,10 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 ## [Unreleased]
 
 ### Added
+- Added a "Why she is #N" report to creator stats opened from the Hall of Fame creator board, now it shows which parts of her score carried her, her points per day, how she compares to the runner-up (or the creator one place above), and the files and galleries you spent that period on.
+- Added Featured boosters to the Card Collection shop, now a creator or character you love gets her own Featured Booster (at least 1 of her cards) and Premium Featured Booster (only her cards, better rarity) for half a week, with the next one shown in advance.
+- Added Arena starter decks to the Card Collection shop, now you pick up to 3 creators or characters and buy their Leader + 20 Common card deck for 1,500 Credits, and your first purchase also saves it as a ready-to-play Arena deck.
+- Added a release filter to the Card Collection shop, now you can show only one monthly release's packs, only the always-available packs and binders, or everything.
 - Added tags to creator profiles, now you can label a creator by the content she makes, get tag suggestions from her files, and filter or search the Creators list by those tags.
 - Added a Connections section to creator profiles, now you can link creators as friends, partners, same agency, or an artist and her original character, and see which creators share the most galleries with her.
 - Added brand-new cards to monthly TCG releases, now about 30% of each release is first-ever cards from the content you paid for two months earlier (October content in the December release, in its own set named after that month) and about 15% is first-ever cards from older pictures that never had a card.
@@ -25,8 +29,42 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - Added a Gooner horoscope choice to Settings → Appearance → Dashboard, now the daily reading comes from offline templates or is written by Erika through Ollama.
 - Added a Subscription period Hall of Fame, now you can pick a paid month and see its most gooned photos, videos and galleries for any Hall of Fame period.
 - Added favorite tag Halls of Fame, now every tag you favorite gets its own board with its best creators, photos, videos and galleries.
+- Added an Arena page under Card Collection, now you can build decks from your cards and fight any creator or character in a card battle where her attacks play her content on a stage, every Edge and Cum you press counts in your stats, and breaking her without cumming wins her best content, credits, a card from her deck and a Conquered badge.
+- Added device play to the Arena, now The Handy, SR1 and Intiface devices run every card's own pattern, speed up as your Stamina drops or while you stall on your turn, stop dead when you block, and punish a loss with post-cum milking, ruins, a tip tease or surrender milking, while a win's reward finish plays her funscripted video with its real script.
+- Added Arena device setup to Settings → Session, now you set the slowest and fastest speed, the stroke range and which zones and rhythms the Arena may use, and test both speeds before a match.
+- Added combat rules to the Arena, now some of your Scenes flip into Calm, Shift, Dare and Overdrive Dare cards each match, both of you can open a climax window, begging with no blocks left gets her personality's reaction, and a refused beg followed by a loss locks her rematch for a few hours.
+- Added Leader passives and Bond relic effects to Arena decks, now your Leader boosts cards that share her creator and each Bond relic adds Stamina, blocks, climax window time or a Scene you choose to flip.
+- Added personality to Arena opponents, now she changes mood with a matching portrait and glow, you can taunt her once a turn (it can work, fail or make her milk you), every personality plays differently, the board takes her colors, and the Arena has sound effects with an off switch.
+- Added an Arena panel to creator profiles, now you can see your record and Conquered badge and pick the photo she shows for each mood.
+- Added an Arena widget to the Dashboard, now it shows your record and the set you won, featured for a day after each win.
+- Added Edge Run to the Arena, now you can play a solo run where each card you pick builds Heat, edging banks it, overloading at 100 costs you, and cumming in a HOF card's window doubles your score, voiced by Erika or your deck's Leader.
+- Added the daily quest "Finish an Edge Run" to the quest pool.
+- Added Hall of Fame powers to the Arena, now a HOF card can call its crowned creator to fight on your side, use the power printed by its real crown or award, run its funscripted video as a Scripted Dare, save you as a Last Stand, or Crown Clash her finisher, and her own crowns make her stronger (Reigning Queen, Dethroned Queen, On Fire and more).
+- Added stakes to Arena battles, now you can put up to 10 cards (or your whole deck, All-in) against a matching stake of hers, the winner takes the other side's cards for good, and after a loss you can go Double or nothing once.
+- Added Ranked to the Arena, now your creators and characters climb a ladder from Bronze to Vault Legend by playing each other in the background, you fight the ones near your rank for automatic stakes, promote by beating a gatekeeper with a Hall of Fame Offering, and every month a new season starts.
+- Added personality voices to Arena dialogue, now each of the 13 personalities talks in her own way during battles, with filthier lines for creators with a dirty mouth.
+- Added Arena memories to the AI chat, now a creator remembers your last Arena matches with her (and Erika remembers the Edge Runs she voiced) and can bring them up.
+- Added a button to the Arena board that hides the Vault menu, now the board can use the whole window.
+- Added a hover zoom to Arena cards, now hovering a card shows it twice as big with a panel that says what it does.
+- Added both Leaders and both decks to the Arena board, now her Leader, your Leader, the face-down decks and the discard piles sit in the right column.
+- Added Leader styles to the Arena, now each Leader gives Stamina, harder hits, blocks or climax time depending on her personality.
+- Added performers to the Arena, now Scene, Cosplay and Collab cards stay on the board, attack every turn and can Cover her attacks until they lose their Composure, while action cards and Galleries act at once as spells.
+- Added keywords to Arena performers, now each girl gets abilities like Bratty, Squirt, Insatiable or Edging from the tags on her card.
+- Added Quick match and Custom match to the Arena, now Quick match picks a random creator for you, Ranked picks a random one near your rank, and Custom match lets you choose your rival.
+- Added a How to play window to the Arena, now the rules are explained there and cards only say what they do.
+- Added a guided tutorial match to the Arena, now your first visit offers a lesson against the creator you love most where the game dims everything except the next button, explains each rule as it comes up, and you can't lose; replay it from the graduation-cap button.
+- Added an Arena section to Help, now every mode, rule, Edge and Cum moment, punishment and setting is explained in one place.
+- Added a Hide male artists option to Settings → Session → Arena options, now artists whose Gender is Male never show up as opponents, in Ranked or on the leaderboard.
+- Added an effect library to the Arena, now every deck card gets a fixed effect from a shared list (removal, energy refunds, draw, heals, statuses like Tied up or Aroused, device cards like Dare, Your pace or Overclock) with its own cost, any rarity can be cheap or expensive and higher rarity means stronger versions and more stats per energy.
+- Added Counter cards to the Arena, now you can keep one in hand and play it into her attack: a Counter girl jumps onto the board and takes the hit, a Counter Gallery blocks half or all of it.
+- Added Mimic to the Arena, now an SPR girl can copy the effects of one of her cards.
+- Added aiming to Arena cards, now an effect that hits a card lets you pick which one.
+- Added a new Arena deck builder, now you pick a deck from a shelf, start a new one by choosing its Leader (Auto-build or an empty deck), and edit with your cards on top and the deck as real cards in a tray along the bottom, with drag and drop, Auto-fill on a cost curve, cost filters, sorting by cost, rarity, name, newest or most gooned, and search that matches card text.
+- Added hints to the Arena's Edge and Cum buttons, now a word under each says what a press does right now (Block, −1 energy, You win, You lose).
+- Added the mask tolerance slider to every TCG card type in the card Editor, now Creator, Character, Gallery, Cosplay, Collab, Bond and Hall of Fame cards whose mask was rejected can get their mask VFX back, not only Scene cards.
 
 ### Changed
+- Changed Loading Bay sorting to a background queue, now the files disappear as soon as you hit Sort and you can keep sorting the next batch; each sort shows in the Task Queue, and files that fail come back to the Loading Bay with the reason on the card.
 - Changed how Hall of Fame and Bond cards drop from boosters, now every booster has the same small chance per card slot to give one, and it's always one you don't own yet.
 - Changed gallery date detection to check every parent folder up to the library folder, now a month and year several folders above the pictures sets the gallery's period.
 - Changed New gallery to create a real folder on disk, now you pick the folder it goes in and can move files into the new gallery straight away.
@@ -35,8 +73,14 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - Changed funscript play counts to include videos, now playing a video synced to your device counts as a play of its script.
 - Changed Hidden gems in Discover to rank galleries by how much of each gallery matches your taste, now small sets full of your kind of thing beat huge folders.
 - Changed gallery star ratings to bigger stars on gallery cards and in the gallery header.
+- Changed "browse all" on the Dashboard, now each one opens its list in the matching order: Hidden gems and Never touched open Galleries least viewed first, the random Discover tabs open their list on Random, Neglected creators opens Creators least recently viewed first, New from favorites opens your favorite creators, and the funscript widgets open Videos filtered to scripted ones.
 
 ### Fixed
+- Fixed a bug where the Hall of Fame background collage kept showing the previous winner for 10–30 seconds per photo after stepping to another day, week or month.
+- Fixed a bug where every step back or forward through Hall of Fame history took about 2 seconds to load.
+- Fixed a bug where ordering booster packs from the Collection Room computer failed with an error.
+- Fixed a bug where a cum logged on a video could be lost entirely when the video reached a Bond card milestone.
+- Fixed a bug where Scene cards whose creator comes from their gallery drew no card face.
 - Fixed a bug where Hall of Fame and Bond cards filled most R pulls and many SR pulls in monthly release boosters.
 - Fixed a bug where the Founder Choice Booster could target Bond cards, giving a guaranteed Bond card in every pack.
 - Fixed a bug where some Bond cards counted as a different rarity in boosters and grading than the rarity shown on the card.
@@ -46,6 +90,7 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - Fixed a bug where the Franchise and creator type filters in Photos and Videos left out files linked to a character one by one, so some franchises showed few or no results.
 - Fixed a bug where For you and Hidden gems on the Dashboard said they were empty while their picks were still loading, and stayed empty when loading took too long.
 - Fixed a bug where videos in For you on the Dashboard showed no duration.
+- Fixed a bug where the Random sort reshuffled in Galleries, Creators and inside a gallery whenever you rated or favorited something or left the page and came back.
 
 ## [2.1.0] - 2026-11-24
 

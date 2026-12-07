@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { tasksApi, taggerApi } from '../lib/api'
 import {
   ScanLine, Brain, GitCompare, Image, Download, RefreshCw,
-  X, Trash2, CheckCircle, XCircle, AlertCircle, Clock, Play,
+  X, Trash2, CheckCircle, XCircle, AlertCircle, Clock, Play, Inbox,
 } from 'lucide-react'
 
 const TYPE_META = {
@@ -14,6 +14,9 @@ const TYPE_META = {
   model_download:{ label: 'Model Download',     icon: Download,   color: 'var(--c-amber)' },
   dedup_hash:    { label: 'Dedup Index',        icon: GitCompare, color: 'var(--c-pink)' },
   foundation_refresh: { label: 'Restore Card Catalogue', icon: RefreshCw, color: 'var(--c-accent)' },
+  intake_scan:   { label: 'Scan Loading Bay',   icon: Inbox,      color: 'var(--c-green)' },
+  // Each queued Loading Bay sort names its own files and destination.
+  intake_commit: { label: 'Loading Bay sort',   icon: Inbox,      color: 'var(--c-accent)', ownLabel: true },
 }
 
 function taskMeta(type) {
@@ -74,7 +77,7 @@ function RunningTask({ task, onCancel, onPause }) {
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-3 mb-1">
-            <span className="font-semibold text-white/90 text-base">{t(meta.label)}</span>
+            <span className="font-semibold text-white/90 text-base">{meta.ownLabel && task.label ? task.label : t(meta.label)}</span>
             <StatusBadge status="running" />
             {pct !== null && (
               <span className="text-sm ml-auto" style={{ color: meta.color }}>{pct}%</span>
@@ -120,7 +123,7 @@ function QueuedTask({ task, onRemove, position }) {
         <Icon size={15} style={{ color: meta.color }} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-white/80 text-base font-medium">{t(meta.label)}</p>
+        <p className="text-white/80 text-base font-medium">{meta.ownLabel && task.label ? task.label : t(meta.label)}</p>
         <p className="text-white/35 text-sm"><LocalizedText text={"Queued"} after=" " />{new Date(task.created_at).toLocaleTimeString()}</p>
       </div>
       <StatusBadge status="queued" />
@@ -153,8 +156,9 @@ function HistoryTask({ task, onResume }) {
         <Icon size={14} style={{ color: meta.color, opacity: 0.7 }} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-white/70 text-base">{t(meta.label)}</p>
-        <p className="text-white/30 text-sm truncate">{task.message}</p>
+        <p className="text-white/70 text-base">{meta.ownLabel && task.label ? task.label : t(meta.label)}</p>
+        <p className={task.status === 'failed' ? 'text-sm whitespace-pre-wrap break-words' : 'text-white/30 text-sm truncate'}
+           style={task.status === 'failed' ? { color: 'var(--c-pink)' } : undefined}>{task.message}</p>
       </div>
       <div className="flex items-center gap-3 flex-shrink-0">
         {task.status === 'paused' && task.detail?.job_id && (

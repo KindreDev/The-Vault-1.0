@@ -65,6 +65,20 @@ MAX_COVERAGE = 0.92        # subject larger than this  => probably ate the frame
 MIN_DECISIVENESS = 0.55    # share of pixels that are confidently 0 or 1
 MAX_COMPONENTS = 14        # connected blobs above a size floor
 MIN_QUALITY = 0.55         # below this the card falls back to whole-card holo
+MIN_QUALITY_OVERRIDE = 0.05  # lowest per-card quality floor the Editor tolerance may set
+
+
+def mask_quality_tolerance(value=None) -> float:
+    """Resolve a card-level minimum mask quality; invalid values keep the default."""
+    if value is None:
+        return MIN_QUALITY
+    try:
+        floor = float(value)
+    except (TypeError, ValueError):
+        return MIN_QUALITY
+    if not np.isfinite(floor) or not MIN_QUALITY_OVERRIDE <= floor <= MIN_QUALITY:
+        return MIN_QUALITY
+    return floor
 ERODE_SKIP_DECISIVENESS = 0.94   # above this the edge is clean; don't erode it
 MASK_PIPELINE_VERSION = "rmbg-1.4-v4"
 

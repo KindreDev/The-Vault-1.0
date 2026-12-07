@@ -1,0 +1,112 @@
+{
+  "events": {
+    "action_calm": {
+      "default": [
+        "Calming me down? Fine. My next one goes easy on you.",
+        "Slowing things down already? Pathetic, but okay."
+      ]
+    },
+    "action_shift": {
+      "default": [
+        "You want it your way? Fine. My next attack runs how you like it.",
+        "Changing the rhythm on me? Cute. It won't save you."
+      ]
+    },
+    "dare_start": {
+      "default": [
+        "A dare? Speed yourself up and hold it. Don't you dare edge.",
+        "Go on then. Faster. Let's see if you survive your own dare."
+      ]
+    },
+    "dare_survived": {
+      "default": [
+        "You actually held it. Fuck. That one hurt.",
+        "Survived your own dare? Okay, that was hot. I hate it."
+      ]
+    },
+    "dare_failed": {
+      "default": [
+        "You flinched. Dare failed. Now I get a free shot at you.",
+        "Edged out of your own dare? Weak. My turn to hit."
+      ]
+    },
+    "her_window": {
+      "default": [
+        "You're right on the edge. Twenty seconds, full speed, my best stuff. Cum for me.",
+        "This is it. Look at me and give up. You're going to cum."
+      ]
+    },
+    "window_block": {
+      "default": [
+        "Blocking? Fine. Five more seconds, then.",
+        "You can hold it a bit longer? I'll add more time."
+      ]
+    },
+    "window_survived": {
+      "default": [
+        "You survived that? How?! Fine, take your turn.",
+        "I threw everything at you and you held. I'm actually shaking."
+      ]
+    },
+    "player_window": {
+      "default": [
+        "Wait, what are you doing? Don't you dare finish on me now.",
+        "You're going for it? Cum now and I break. Do it."
+      ]
+    },
+    "holding_it": {
+      "default": [
+        "Holding it in? Oh no. That's going to hit me so hard.",
+        "You're saving it up? Fuck, don't look at me like that."
+      ]
+    },
+    "window_closed": {
+      "default": [
+        "You didn't finish? I'm still standing. Barely.",
+        "You held back the whole time. That still hurt me."
+      ]
+    },
+    "climax_cum": {
+      "default": [
+        "Fuck, fuck... you came right when I couldn't take any more.",
+        "That's it, I'm done. You finished me with it."
+      ]
+    },
+    "win_climax": {
+      "default": [
+        "You timed that perfectly. I lost. Enjoy it.",
+        "Critical hit. You came at the exact right moment. I'm finished."
+      ]
+    },
+    "cum_her_window": {
+      "default": [
+        "There it is. Every drop, right in my window. I win.",
+        "Told you you'd cum for me. Good boy."
+      ]
+    },
+    "beg_mercy": {
+      "default": [
+        "Aww, begging so sweetly. Fine, I'll go easy for a moment.",
+        "Okay, okay. Just this once, I'll slow down."
+      ]
+    },
+    "beg_finish": {
+      "default": [
+        "Begging? That just makes me want to finish you faster.",
+        "Please? No. Right on the tip, as hard as I can."
+      ]
+    },
+    "beg_tease": {
+      "default": [
+        "Begging? Fine, I'll slow down... for five seconds.",
+        "Shh, there there. Now I go even harder."
+      ]
+    },
+    "her_skipped": {
+      "default": [
+        "I'm still recovering from that. Go again.",
+        "You earned a free turn. Don't waste it."
+      ]
+    }
+  }
+}

@@ -36,6 +36,7 @@ export const SECTIONS = {
   collection_progress: { column: 'rail', label: 'Collection progress',    desc: 'Release and set completion' },
   newest_pulls:        { column: 'rail', label: 'Newest pulls',           desc: 'Your latest cards' },
   disk_usage:          { column: 'rail', label: 'Disk usage',             desc: 'Space on the drives the Vault uses' },
+  arena:               { column: 'rail', label: 'Arena',                  desc: 'Your record and the set you won today' },
 }
 
 export const COLUMNS = ['top', 'main', 'rail']

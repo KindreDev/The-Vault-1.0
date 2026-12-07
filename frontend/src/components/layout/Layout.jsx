@@ -22,6 +22,7 @@ export default function Layout() {
   const palette                 = useVaultStore(s => s.palette)
   const glassBackgroundUrl      = useVaultStore(s => s.glassBackgroundUrl)
   const multiPanelFullscreen   = useVaultStore(s => s.multiPanelFullscreen)
+  const arenaFocus             = useVaultStore(s => s.arenaFocus)
   const location = useLocation()
 
   // All user-configurable global hotkeys (Settings → Hotkeys)
@@ -129,7 +130,7 @@ export default function Layout() {
         />
       )}
       <div className="vault-app-shell flex h-screen overflow-hidden relative z-[1]" style={{ background: 'var(--c-bg)' }}>
-      {!multiPanelFullscreen && <Sidebar />}
+      {!multiPanelFullscreen && !(arenaFocus && location.pathname.startsWith('/arena')) && <Sidebar />}
       <main className={`vault-main flex-1 min-w-0 bg-[var(--c-bg)] ${isPlaylistsPage ? 'overflow-hidden' : 'overflow-y-auto'}`}>
         <ThemePackLayer />
         <AnimatePresence mode="wait" initial={false}>
@@ -160,7 +161,7 @@ export default function Layout() {
       </main>
       <XPToastLayer />
       <LevelUpOverlay />
-      <CompanionBubble />
+      {!location.pathname.startsWith('/arena') && <CompanionBubble />}
       {/* Independent funscript clock persists across route changes. It is a
           compact transport, never a second video player, and can collapse to
           a draggable edge tab without stopping device output. */}

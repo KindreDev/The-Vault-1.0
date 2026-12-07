@@ -1,13 +1,13 @@
 import HoverVideoPreview from '../components/HoverVideoPreview'
 import { useVaultStore } from '../store/vault'
 import { LocalizedText, useT } from '../i18n'
-import React, { useState, useCallback, useRef } from 'react'
+import React, { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trophy, Droplets, Images, Eye, Crown, Play, Film, Clock, TrendingUp, ArrowUp, ArrowDown, ChevronDown, X } from 'lucide-react'
 import { galleriesApi, creatorsApi, systemApi } from '../lib/api'
 import HofPeriodToggle, { HofPeriodStepper, HOF_PERIODS, loadHofPeriod, saveHofPeriod } from '../components/HofPeriodToggle'
-import CreatorCollageBackground from '../components/CreatorCollageBackground'
+import CreatorCollageBackground, { collageQuery } from '../components/CreatorCollageBackground'
 import CreatorStatsModal from '../components/CreatorStatsModal'
 import HofFullListModal from '../components/HofFullListModal'
 import GalleryStatsModal from '../components/stats/GalleryStatsModal'
@@ -795,7 +795,13 @@ function TieredSection({ icon: Icon, iconColor, title, subtitle, items, emptyMsg
 export default function HallOfFame() {
   const t = useT()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [statsId, setStatsId] = useState(null)
+  // True when her stats were opened from the creator board itself (not a tag
+  // board), so the modal leads with why she ranks where she does on it.
+  const [statsFromBoard, setStatsFromBoard] = useState(false)
+  const openCreatorStats = useCallback((id) => { setStatsFromBoard(false); setStatsId(id) }, [])
+  const openBoardCreatorStats = useCallback((id) => { setStatsFromBoard(true); setStatsId(id) }, [])
   const [fullList, setFullList] = useState(null)   // which section's full list is open
   const [galleryStatsId, setGalleryStatsId] = useState(null)
   const [mediaStatsId, setMediaStatsId]     = useState(null)
@@ -824,7 +830,7 @@ export default function HallOfFame() {
 
   const LISTS = {
     creators:  { title: 'All creators',  subtitle: 'Ranked by engagement — tap any of them for her full stats', fetch: fetchCreators,
-                 onRowClick: (item) => { setFullList(null); setStatsId(item.id) } },
+                 onRowClick: (item) => { setFullList(null); openBoardCreatorStats(item.id) } },
     media:     { title: 'All photos & videos', subtitle: 'Ranked by cum taps, edges, then views', fetch: fetchMedia,
                  onRowClick: (item) => { setFullList(null); setMediaStatsId(item.id) } },
     galleries: { title: 'All galleries', subtitle: 'Ranked by time spent, cum taps, edges and visits', fetch: fetchGalleries,
@@ -835,9 +841,12 @@ export default function HallOfFame() {
   // A finished period's table is final, so only the live boards poll.
   const refreshPeriod = period === 'all' || isPast ? false : 30_000
   const staleTime = isPast ? 5 * 60_000 : 15_000
+  const creatorHofQuery = (p, a) => ({
+    queryKey: ['creator-hof', 30, p, a],
+    queryFn: () => creatorsApi.hof(30, 0, p, a).then(r => r.data),
+  })
   const { data: creatorHof, isPending: creatorHofPending, isFetching: creatorHofFetching, isError: creatorHofError, isPlaceholderData: creatorHofStale, refetch: refetchCreatorHof } = useQuery({
-    queryKey: ['creator-hof', 30, period, ago],
-    queryFn: () => creatorsApi.hof(30, 0, period, ago).then(r => r.data),
+    ...creatorHofQuery(period, ago),
     staleTime, refetchInterval: refreshPeriod,
     // Stepping through history keeps the last board on screen while the next
     // one loads, instead of flashing the full-page loader on every click.
@@ -885,6 +894,22 @@ export default function HallOfFame() {
   if (!creatorHofStale) confirmedTopRef.current = creatorHof?.[0]?.id ?? null
   const topCreatorId = confirmedTopRef.current
 
+  // Warm the step before this one — its board and its #1's collage photos —
+  // so pressing back swaps the board and the backdrop at once instead of
+  // waiting on two round trips after the click.
+  useEffect(() => {
+    if (!canGoBack || creatorHofStale) return
+    let cancelled = false
+    const prev = creatorHofQuery(period, ago + 1)
+    queryClient.prefetchQuery({ ...prev, staleTime: 5 * 60_000 }).then(() => {
+      if (cancelled) return
+      const leader = queryClient.getQueryData(prev.queryKey)?.[0]?.id
+      if (leader) queryClient.prefetchQuery(collageQuery(leader))
+    })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, ago, canGoBack, creatorHofStale, queryClient])
+
   // The creator board is the centrepiece. Keep the whole viewport covered until
   // the selected period's creator ranking is available, and surface a retry if
   // the request fails instead of leaving an empty hero above the other boards.
@@ -909,7 +934,8 @@ export default function HallOfFame() {
         </div>
       </div>
 
-      <CreatorStatsModal creatorId={statsId} onClose={() => setStatsId(null)} />
+      <CreatorStatsModal creatorId={statsId} onClose={() => setStatsId(null)}
+                         board={statsFromBoard ? { period, ago: isPast ? ago : 0, label: periodLabel } : undefined} />
 
       <HofFullListModal
         open={!!activeList}
@@ -1020,7 +1046,7 @@ export default function HallOfFame() {
             </div>
           ) : (
           <>
-          <CreatorSection creators={creatorHof} onCreatorClick={setStatsId}
+          <CreatorSection creators={creatorHof} onCreatorClick={openBoardCreatorStats}
                           heroLabel={isPast ? t('#1 · {period} champion', { period: periodLabel }) : undefined}
                           onKnowMore={() => setFullList('creators')} />
 
@@ -1093,12 +1119,12 @@ export default function HallOfFame() {
           <TagRankingSection period={period} ago={isPast ? ago : 0}
                              onMediaClick={setMediaStatsId}
                              onGalleryClick={setGalleryStatsId}
-                             onCreatorClick={setStatsId} />
+                             onCreatorClick={openCreatorStats} />
 
           <FavoriteTagHofs period={period} ago={isPast ? ago : 0}
                            onMediaClick={setMediaStatsId}
                            onGalleryClick={setGalleryStatsId}
-                           onCreatorClick={setStatsId} />
+                           onCreatorClick={openCreatorStats} />
 
         </div>
       </div>

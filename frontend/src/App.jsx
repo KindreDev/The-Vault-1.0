@@ -36,6 +36,7 @@ const MultiPanel    = lazy(() => import('./pages/MultiPanel'))
 const DeviceControl = lazy(() => import('./pages/DeviceControl'))
 const Collection    = lazy(() => import('./pages/TCGCollection'))
 const TCGRoomModule = lazy(() => import('./pages/TCGRoomModule'))
+const Arena         = lazy(() => import('./pages/Arena'))
 const Profile       = lazy(() => import('./pages/Profile'))
 const PlaylistView  = lazy(() => import('./pages/PlaylistView'))
 // Named exports need a .then() shim
@@ -153,6 +154,7 @@ export default function App() {
           <Route path="settings"     element={<Settings />} />
           <Route path="collection"   element={<Collection />} />
           <Route path="collection/room" element={<TCGRoomModule />} />
+          <Route path="arena"        element={<Arena />} />
           <Route path="profile"      element={<Profile />} />
           <Route path="playlists/:id"  element={<PlaylistView />} />
           <Route path="hall-of-fame"  element={<MovedTo path="/progress/hall-of-fame" />} />

@@ -1060,7 +1060,7 @@ def _frozen_order_snapshot(db: Session, product, selected_release_id: int | None
     from models import TCGRelease
 
     snapshot = pack_dict(product, db.get(TCGRelease, product.release_id) if product.release_id else None)
-    target_card_type = _validated_pack_target(product, target_card_type)
+    target_card_type = _validated_pack_target(db, product, target_card_type)
     if target_card_type:
         available = _eligible_pack_query(db, product, selected_release_id).filter(
             Card.card_type == CardType(target_card_type),
