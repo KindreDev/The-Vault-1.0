@@ -15,7 +15,11 @@
 #endif
 
 [Setup]
-AppId={{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
+; The Vault's own AppId. Never change it again: Windows and the updater use it
+; to recognise existing installs. Releases up to 2.1.x used the placeholder
+; {A1B2C3D4-E5F6-7890-ABCD-EF1234567890}, which other apps share; [Code] below
+; adopts and retires those installs.
+AppId={{A07A8E33-E06F-47C6-ADAA-457BB58C81A5}
 AppName={#AppName}
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
@@ -24,7 +28,7 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}
-DefaultDirName={autopf}\TheVault
+DefaultDirName={code:GetDefaultDir}
 DefaultGroupName={#AppName}
 ; Don't require admin — installs to user's AppData\Local if user-mode
 PrivilegesRequiredOverridesAllowed=dialog
@@ -84,6 +88,67 @@ Filename: "{app}\{#AppExeName}"; Flags: nowait; Check: WizardSilent
 ; Nothing special on uninstall — user data stays in %APPDATA%\TheVault
 
 [Code]
+const
+  UninstallRoot = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\';
+  LegacyAppKey  = '{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}_is1';
+
+var
+  LegacyFound: Boolean;
+  LegacyRoot: Integer;
+  LegacyDir: String;
+
+// An install made under the old placeholder AppId. Other apps use that same
+// placeholder, so it only counts when it is named The Vault and its folder
+// still holds vault.exe.
+function ReadLegacyInstall(Root: Integer): Boolean;
+var
+  Name, Dir: String;
+begin
+  Result := False;
+  if RegQueryStringValue(Root, UninstallRoot + LegacyAppKey, 'DisplayName', Name) and
+     (CompareText(Name, '{#AppName}') = 0) and
+     RegQueryStringValue(Root, UninstallRoot + LegacyAppKey, 'InstallLocation', Dir) and
+     FileExists(AddBackslash(Dir) + '{#AppExeName}') then
+  begin
+    LegacyRoot := Root;
+    LegacyDir := RemoveBackslashUnlessRoot(Dir);
+    Result := True;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  LegacyFound := ReadLegacyInstall(HKCU) or ReadLegacyInstall(HKLM);
+  Result := True;
+end;
+
+// Upgrades from the old AppId install into the same folder as before.
+function GetDefaultDir(Param: String): String;
+begin
+  if LegacyFound then
+    Result := LegacyDir
+  else
+    Result := ExpandConstant('{autopf}\TheVault');
+end;
+
+// Once this version is installed over the old one, remove the old Add/Remove
+// Programs entry and its uninstaller so only one The Vault is listed. An old
+// install in a different folder is left alone so it can still be uninstalled.
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and LegacyFound and
+     (CompareText(AddBackslash(LegacyDir), AddBackslash(ExpandConstant('{app}'))) = 0) then
+  begin
+    RegDeleteKeyIncludingSubkeys(LegacyRoot, UninstallRoot + LegacyAppKey);
+    if CompareText(ExpandConstant('{uninstallexe}'),
+                   AddBackslash(LegacyDir) + 'unins000.exe') <> 0 then
+    begin
+      DeleteFile(AddBackslash(LegacyDir) + 'unins000.exe');
+      DeleteFile(AddBackslash(LegacyDir) + 'unins000.dat');
+    end;
+  end;
+end;
+
 // Show a note about user data after uninstall
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin

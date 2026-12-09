@@ -571,7 +571,9 @@ export function Quests() {
   })
 
   const daily  = quests?.filter(q => q.quest_type === 'daily')  ?? []
-  const weekly = quests?.filter(q => q.quest_type === 'weekly') ?? []
+  const isBounty = q => q.key?.startsWith('bounty_')
+  const weekly   = quests?.filter(q => q.quest_type === 'weekly' && !isBounty(q)) ?? []
+  const bounties = quests?.filter(q => q.quest_type === 'weekly' && isBounty(q)) ?? []
   const boss   = quests?.filter(q => q.quest_type === 'boss')   ?? []
 
   const dailyDone  = daily.filter(q => q.status === 'completed').length
@@ -605,7 +607,8 @@ export function Quests() {
           </div>
         </div>
 
-        {/* Weekly */}
+        {/* Weekly + card bounties share the middle column */}
+        <div className="flex flex-col gap-5">
         <div className="vault-card p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -619,6 +622,25 @@ export function Quests() {
           <div className="flex flex-col gap-2">
             {weekly.map(q => <QuestCard key={q.id} quest={q} />)}
           </div>
+        </div>
+
+        {/* Card bounties: their own rewards, never block the weekly sweep */}
+        {bounties.length > 0 && (
+          <div className="vault-card p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="text-[13px] font-semibold" style={{ color: 'var(--c-pink)' }}>{t('Card bounties')}</div>
+                <div className="text-[16px] text-[rgba(255,255,255,0.25)]">{t('resets Monday · optional')}</div>
+              </div>
+              <div className="text-[11px] font-medium" style={{ color: bounties.every(q => q.status === 'completed') ? 'var(--c-green-text)' : 'rgba(255,255,255,0.3)' }}>
+                {bounties.filter(q => q.status === 'completed').length}/{bounties.length}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              {bounties.map(q => <QuestCard key={q.id} quest={q} />)}
+            </div>
+          </div>
+        )}
         </div>
 
         {/* Rewards */}

@@ -174,7 +174,7 @@ Outputs:
 - `dist\cloudflare\VaultSetup.exe`: public download using the established installer filename.
 - `dist\cloudflare\version.json`: update manifest containing the compiled installer's SHA-256 and size.
 
-The root `version.json` is the source template; publish the generated staged manifest. Rebuild the packaged executable before compiling the installer. Preserve the installer AppId and data paths across upgrades.
+The root `version.json` is the source template; publish the generated staged manifest. Rebuild the packaged executable before compiling the installer. Preserve the installer AppId, its legacy-AppId migration, and data paths across upgrades.
 
 `scripts/upload_release.py` validates the staged installer and manifest. With
 `--upload --rclone <path-to-rclone.exe>`, it uploads the installer, verifies its
@@ -184,10 +184,6 @@ only validates local files. A failed installer verification prevents manifest
 publication; a stale public response reports the cache that needs clearing.
 
 Verify fresh installation, upgrade with copied data, and the update/relaunch flow. Upload `VaultSetup.exe` to the existing download URL first and verify its public size and hash. Publish the manifest last with `Cache-Control: no-cache, max-age=0, must-revalidate` and clear the installer and manifest caches. Keep the installer filename and download URL unchanged across releases; advance the application version for subsequent releases.
-
-## Project conventions
-
-Read [AGENTS.md](AGENTS.md) for architecture, visual rules, TCG contracts, asset tooling, and collaboration conventions. [CLAUDE.md](CLAUDE.md) points to the same shared instructions. Record user-facing changes in [CHANGELOG.md](CHANGELOG.md), and preserve [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and asset licenses.
 
 ### Android app updates
 

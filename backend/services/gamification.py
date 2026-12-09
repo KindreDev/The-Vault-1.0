@@ -427,12 +427,17 @@ def _reset_weekly_quests(db: Session):
         db.delete(q)
     db.flush()
 
+    # Any unexpired weekly row (completed included) means this week already has
+    # its quests. Checking only active ones re-rolled a fresh set the moment you
+    # finished them all, and wiped the unclaimed Weekly sweep with it.
     active = db.query(Quest).filter(
         Quest.quest_type == QuestType.weekly,
-        Quest.status == QuestStatus.active
     ).all()
     if active:
         _ensure_weekly_bounties(db, active[0].expires_at)
+        # Arms the sweep for a week whose regular quests were all done while
+        # only card bounties (which no longer count) were still open.
+        _check_completion_bonus(db, QuestType.weekly)
         return  # Already have this week's quests
 
     # Clear any stale claimable flag — a new week means a fresh set of quests
@@ -657,9 +662,12 @@ def _check_completion_bonus(db: Session, quest_type):
             return
         if profile.weekly_bonus_claimable:
             return
+        # Card bounties are their own thing with their own rewards; they depend on
+        # pack luck, so they never block the weekly sweep.
         remaining = db.query(Quest).filter(
             Quest.quest_type == QuestType.weekly,
             Quest.status == QuestStatus.active,
+            ~Quest.key.like("bounty_%"),
         ).count()
         if remaining == 0:
             profile.weekly_bonus_claimable = True

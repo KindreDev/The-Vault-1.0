@@ -64,6 +64,7 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - Added the mask tolerance slider to every TCG card type in the card Editor, now Creator, Character, Gallery, Cosplay, Collab, Bond and Hall of Fame cards whose mask was rejected can get their mask VFX back, not only Scene cards.
 
 ### Changed
+- Changed card bounties on the Quest board to their own Card bounties section, now they keep their own XP and Credit rewards but no longer count toward the Weekly sweep, so the Weekly Protection Pack unlocks once the regular weekly quests are done.
 - Changed Loading Bay sorting to a background queue, now the files disappear as soon as you hit Sort and you can keep sorting the next batch; each sort shows in the Task Queue, and files that fail come back to the Loading Bay with the reason on the card.
 - Changed how Hall of Fame and Bond cards drop from boosters, now every booster has the same small chance per card slot to give one, and it's always one you don't own yet.
 - Changed gallery date detection to check every parent folder up to the library folder, now a month and year several folders above the pictures sets the gallery's period.
@@ -76,6 +77,8 @@ Categories: **Added** (new features) · **Changed** (behaviour/UI changes) · **
 - Changed "browse all" on the Dashboard, now each one opens its list in the matching order: Hidden gems and Never touched open Galleries least viewed first, the random Discover tabs open their list on Random, Neglected creators opens Creators least recently viewed first, New from favorites opens your favorite creators, and the funscript widgets open Videos filtered to scripted ones.
 
 ### Fixed
+- Fixed a bug where The Vault's installer shared its app ID with other apps, which could make Windows treat another app's install as The Vault or list the wrong app in Installed apps.
+- Fixed a bug where finishing every weekly quest made the Quest board roll a fresh set of weekly quests and remove the unclaimed Weekly Protection Pack.
 - Fixed a bug where the Hall of Fame background collage kept showing the previous winner for 10–30 seconds per photo after stepping to another day, week or month.
 - Fixed a bug where every step back or forward through Hall of Fame history took about 2 seconds to load.
 - Fixed a bug where ordering booster packs from the Collection Room computer failed with an error.
